@@ -1,0 +1,7 @@
+data/
+output/
+samples/
+__pycache__/
+.venv/
+kaggle.json
+.env

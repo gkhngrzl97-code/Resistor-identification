@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эсэргүүцэл таних</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#1c2321;--mute:#66706c;--line:#dde2df;--acc:#0b6e5f;--bad:#b3362b}
+@media (prefers-color-scheme:dark){:root{--bg:#121615;--card:#1b2120;--ink:#e8eeec;--mute:#98a5a0;--line:#2d3634;--acc:#43bfa8;--bad:#ef7b6f}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}
+h1{font-size:1.5rem;margin:8px 0}h2{font-size:1.1rem;margin:24px 0 8px}
+p{color:var(--mute);margin:6px 0}
+button,.btn{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:var(--card);cursor:pointer;display:inline-block;margin:4px 4px 4px 0}
+button.alt{background:transparent;color:var(--acc)}
+button:disabled,.off{opacity:.45;pointer-events:none}
+input[type=file]{display:none}
+img,video{max-width:100%;border-radius:8px}
+.row{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0}
+.row img{width:130px;max-height:90px;object-fit:contain}
+.row b{font-size:1.2rem}.bad b{color:var(--bad)}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
+.wrap{overflow-x:auto}
+#cam{position:relative;display:none}#cam video{width:100%;display:block}
+#guide{position:absolute;left:37%;top:43%;width:26%;height:14%;border:2px solid #ffd400}
+#live{font-size:1.8rem;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Эсэргүүцэл таних (4 цагираг)</h1>
+<p id="status">Ачаалж байна… эхний удаад хэдэн арван секунд болно.</p>
+<p>Цагаан цаасан дээр, бие биедээ хүргэлгүй тарааж тавиад, дээрээс нь сүүдэргүй гэрэлд дарна уу.</p>
+<label class="btn off" id="pick">Зураг оруулах<input type="file" id="file" accept="image/*"></label>
+<button class="alt" id="camBtn" disabled>Камер нээх</button>
+
+<div id="cam"><video id="video" playsinline muted></video><div id="guide"></div></div>
+<div id="live"></div>
+<button id="keep" hidden>Бүртгэх</button>
+
+<div id="result"></div>
+
+<h2>Бүртгэл (өдрөөр)</h2>
+<div class="wrap"><table id="log"></table></div>
+<button class="alt" id="csv">CSV татах</button>
+<button class="alt" id="clear">Бүртгэл цэвэрлэх</button>
+<p>Зураг тань таны төхөөрөмжөөс гарахгүй. Бүртгэл энэ хөтөч дээр хадгалагдана.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
