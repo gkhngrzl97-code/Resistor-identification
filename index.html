@@ -3,51 +3,126 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Эсэргүүцэл таних</title>
-<style>
-:root{--bg:#f6f7f5;--card:#fff;--ink:#1c2321;--mute:#66706c;--line:#dde2df;--acc:#0b6e5f;--bad:#b3362b}
-@media (prefers-color-scheme:dark){:root{--bg:#121615;--card:#1b2120;--ink:#e8eeec;--mute:#98a5a0;--line:#2d3634;--acc:#43bfa8;--bad:#ef7b6f}}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:760px;margin:auto;padding:16px}
-h1{font-size:1.5rem;margin:8px 0}h2{font-size:1.1rem;margin:24px 0 8px}
-p{color:var(--mute);margin:6px 0}
-button,.btn{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:var(--card);cursor:pointer;display:inline-block;margin:4px 4px 4px 0}
-button.alt{background:transparent;color:var(--acc)}
-button:disabled,.off{opacity:.45;pointer-events:none}
-input[type=file]{display:none}
-img,video{max-width:100%;border-radius:8px}
-.row{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0}
-.row img{width:130px;max-height:90px;object-fit:contain}
-.row b{font-size:1.2rem}.bad b{color:var(--bad)}
-table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
-.wrap{overflow-x:auto}
-#cam{position:relative;display:none}#cam video{width:100%;display:block}
-#guide{position:absolute;left:37%;top:43%;width:26%;height:14%;border:2px solid #ffd400}
-#live{font-size:1.8rem;font-weight:700}
-</style>
+<title>ResistorLens · Эсэргүүцэл таних</title>
+<meta name="theme-color" content="#1a0838">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-<h1>Эсэргүүцэл таних (4 цагираг)</h1>
-<p id="status">Ачаалж байна… эхний удаад хэдэн арван секунд болно.</p>
-<p>Цагаан цаасан дээр, бие биедээ хүргэлгүй тарааж тавиад, дээрээс нь сүүдэргүй гэрэлд дарна уу.</p>
-<label class="btn off" id="pick">Зураг оруулах<input type="file" id="file" accept="image/*"></label>
-<button class="alt" id="camBtn" disabled>Камер нээх</button>
+<header class="nav">
+  <a class="brand" href="#top"><svg viewBox="0 0 40 16" width="40" height="16" aria-hidden="true"><path d="M0 8h6M34 8h6" stroke="#fff" stroke-width="2"/><rect x="6" y="1" width="28" height="14" rx="7" fill="#e8d9b5"/><rect x="12" y="1" width="3" height="14" fill="#7b3f12"/><rect x="18" y="1" width="3" height="14" fill="#111"/><rect x="24" y="1" width="3" height="14" fill="#f77f00"/><rect x="30" y="1" width="2.5" height="14" fill="#cfa43a"/></svg>ResistorLens</a>
+  <nav>
+    <a href="#scan">Таних</a><a href="#calc">Калькулятор</a><a href="#log">Бүртгэл</a><a href="#tips">Зөвлөмж</a>
+  </nav>
+  <a class="pill ghost" href="#scan" data-go="photo">Зураг оруулах</a>
+  <a class="pill mint" href="#scan" data-go="cam">Камер<span class="go">↗</span></a>
+</header>
 
-<div id="cam"><video id="video" playsinline muted></video><div id="guide"></div></div>
-<div id="live"></div>
-<button id="keep" hidden>Бүртгэх</button>
+<main id="top">
+<section class="hero">
+  <div class="hero-text">
+    <h1>Эсэргүүцлээ харуул.<br>Утгыг нь бид хэлье.</h1>
+    <p>Олон эсэргүүцэл тарсан зураг, эсвэл гартаа барьсан нэг эсэргүүцлийг камерт үзүүлээд 3, 4, 5 цагирагийн утгыг шууд ол. Ижил утгыг тоолж, хаана байгааг нь зураг дээр тэмдэглэнэ.</p>
+    <a class="pill mint big" href="#scan" data-go="photo">Эхлэх<span class="go">↗</span></a>
+    <p id="status" class="status">Ачаалж байна… эхний удаад нэг, хоёр минут болно.</p>
+  </div>
+  <div class="hero-art" aria-hidden="true">
+    <svg viewBox="0 0 520 440">
+      <defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#d9c9ff"/><stop offset="1" stop-color="#9b6bff"/></linearGradient></defs>
+      <g class="ring"><circle cx="260" cy="220" r="190" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="3" stroke-dasharray="1 14" stroke-linecap="round"/></g>
+      <g class="ring r2"><circle cx="260" cy="220" r="140" fill="none" stroke="#4cf0a4" stroke-opacity=".8" stroke-width="3" stroke-dasharray="1 12" stroke-linecap="round"/></g>
+      <g transform="translate(120 175)">
+        <path d="M0 45h40M260 45h40" stroke="#cdbdf0" stroke-width="5" stroke-linecap="round"/>
+        <rect x="35" y="0" width="230" height="90" rx="45" fill="#efe1bd"/>
+        <rect x="75" y="0" width="22" height="90" fill="#7b3f12"/><rect x="115" y="0" width="22" height="90" fill="#111"/>
+        <rect x="155" y="0" width="22" height="90" fill="#f77f00"/><rect x="225" y="0" width="16" height="90" fill="#cfa43a"/>
+        <rect x="35" y="14" width="230" height="16" rx="8" fill="#fff" opacity=".35"/>
+      </g>
+      <g class="float f1"><rect x="40" y="40" width="100" height="100" rx="20" fill="url(#g1)"/><text x="90" y="105" text-anchor="middle" font-size="44" font-weight="700" fill="#1a0838">×3</text></g>
+      <g class="float f2"><rect x="390" y="60" width="96" height="70" rx="16" fill="#1a0838" stroke="#4cf0a4" stroke-width="2"/><text x="438" y="105" text-anchor="middle" font-size="26" font-weight="700" fill="#4cf0a4">10kΩ</text></g>
+      <g class="float f3"><rect x="390" y="320" width="100" height="90" rx="20" fill="#f4f0ff"/><circle cx="425" cy="365" r="9" fill="#7b3f12"/><circle cx="450" cy="365" r="9" fill="#111"/><circle cx="475" cy="365" r="9" fill="#f77f00"/></g>
+      <g class="float f4"><rect x="40" y="320" width="96" height="70" rx="16" fill="#4cf0a4"/><text x="88" y="365" text-anchor="middle" font-size="24" font-weight="700" fill="#1a0838">±5%</text></g>
+    </svg>
+  </div>
+</section>
 
-<div id="result"></div>
+<section id="scan" class="block">
+  <h2>Таних</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-tab="photo" role="tab">Зураг оруулах</button>
+    <button class="tab" data-tab="cam" role="tab">Камераар таних</button>
+  </div>
 
-<h2>Бүртгэл (өдрөөр)</h2>
-<div class="wrap"><table id="log"></table></div>
-<button class="alt" id="csv">CSV татах</button>
-<button class="alt" id="clear">Бүртгэл цэвэрлэх</button>
-<p>Зураг тань таны төхөөрөмжөөс гарахгүй. Бүртгэл энэ хөтөч дээр хадгалагдана.</p>
+  <div id="tab-photo">
+    <label id="drop" class="drop off">
+      <input type="file" id="file" accept="image/*">
+      <b>Зургаа энд чирж тавь</b>
+      <span>эсвэл дарж сонго. Цагаан цаасан дээр тарсан олон эсэргүүцэл, тус бүр нь тусдаа.</span>
+    </label>
+    <div id="busy" class="busy" hidden><i></i>Шинжилж байна…</div>
+    <div id="result" hidden>
+      <h3 id="total"></h3>
+      <div class="stage"><canvas id="view"></canvas></div>
+      <p class="hint">Доорх картыг дарвал тэр утгатай эсэргүүцлүүд зураг дээр тодорно.</p>
+      <div class="actions">
+        <button class="pill ghost" id="dlPng">Тэмдэглэсэн зураг</button>
+        <button class="pill ghost" id="dlSum">Нэгтгэл CSV</button>
+        <button class="pill ghost" id="dlAll">Бүгд CSV</button>
+      </div>
+      <div id="groups" class="groups"></div>
+      <div id="unk"></div>
+    </div>
+  </div>
+
+  <div id="tab-cam" hidden>
+    <div class="camwrap"><video id="video" playsinline muted></video><canvas id="ov"></canvas><div id="camEmpty">Камер унтраастай</div></div>
+    <div id="live" class="live"></div>
+    <div class="actions">
+      <button class="pill mint" id="camBtn" disabled>Камер асаах<span class="go">↗</span></button>
+      <button class="pill ghost" id="keep" hidden>Бүртгэлд нэмэх</button>
+    </div>
+    <p class="hint">Эсэргүүцлийн <b>бүтэн биеийг</b> камерт үзүүл. Хаана байсан ч, хэрхэн эргүүлсэн ч олно. Хуруугаараа цагирагийг бүү халхал, хөдөлгөөнгүй барь.</p>
+  </div>
+</section>
+
+<section id="calc" class="block">
+  <h2>Өнгөний кодын калькулятор</h2>
+  <div class="calc">
+    <div class="calc-main">
+      <div class="seg" id="nSel"><button data-n="3">3</button><button data-n="4" class="on">4</button><button data-n="5">5</button><button data-n="6">6</button><span>цагираг</span></div>
+      <div id="calcSvg" class="calc-svg"></div>
+      <div id="rows" class="rows"></div>
+    </div>
+    <div class="calc-out">
+      <small>Эсэргүүцэл</small>
+      <div id="cVal" class="cval">—</div>
+      <div id="cTol" class="ctol"></div>
+      <div id="cRange" class="crange"></div>
+      <hr>
+      <label class="rev">Утгаас өнгө олох
+        <input id="rev" inputmode="text" placeholder="жишээ: 4.7k, 220, 1M5, 330k">
+      </label>
+      <div id="revOut" class="revout"></div>
+    </div>
+  </div>
+</section>
+
+<section id="log" class="block">
+  <h2>Бүртгэл</h2>
+  <p class="hint">Өдөр бүрийн таньсан эсэргүүцлийн тоо. Энэ хөтөч дээр хадгалагдана.</p>
+  <div class="wrap"><table id="logTable"></table></div>
+  <div class="actions"><button class="pill ghost" id="csv">CSV татах</button><button class="pill ghost" id="clear">Цэвэрлэх</button></div>
+</section>
+
+<section id="tips" class="block">
+  <h2>Зөв таниулах зөвлөмж</h2>
+  <div class="tips">
+    <article><b>Олон эсэргүүцэл</b><p>Цагаан цаас, жигд гэрэл, flash-гүй. Эсэргүүцлүүд хоорондоо хүрэхгүй. Биеийн урт зурагт 70 пикселээс их байх.</p></article>
+    <article><b>Камер</b><p>Утаснаас нь барь. Бүтэн биеийг харуул. Цагираг дээр гэрэл тусч гялалзахгүй байх.</p></article>
+    <article><b>Шалгах</b><p>Хариу бүрийг эхэндээ мультиметрээр тулгаарай. Бүдэг, хуучирсан цагираг буруу уншигдаж болно.</p></article>
+  </div>
+</section>
 </main>
-<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<footer>Зураг таны төхөөрөмжөөс гарахгүй. Бүх тооцоолол хөтөч дээр хийгдэнэ.</footer>
 <script src="app.js"></script>
 </body>
 </html>

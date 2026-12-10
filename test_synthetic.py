@@ -11,7 +11,7 @@ for L in (260, 130):
         for i in range(0, 80, 16):
             chunk = values[i:i + 16]
             img = synth.scene([value_to_colors(v) for v in chunk], seed=seed * 100 + i, L=L)
-            _, res = analyse(img)
+            res = analyse(img)
             got = [r["value"] for r in res if r["status"] == "ok"]
             pool = list(chunk)
             for v in got:

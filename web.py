@@ -6,7 +6,10 @@ import cv2
 import numpy as np
 
 from resistor_codes import format_ohm
-from resistor_vision import analyse, recognise_aimed
+from resistor_vision import Tracker, analyse, group_colors, summarise
+
+TRACKER = Tracker()
+
 
 def _bgr(buf, w, h):
     rgba = np.frombuffer(buf.to_py(), np.uint8).reshape(h, w, 4)
@@ -22,13 +25,26 @@ def _url(img, width):
 def _item(r):
     ok = r["status"] == "ok"
     return {"no": r.get("no", 1), "ok": ok, "name": format_ohm(r["value"]) if ok else "Unknown",
-            "value": r["value"], "colors": r["colors"], "note": r["note"], "crop": _url(r["crop"], 260)}
+            "value": r["value"], "colors": r["colors"], "tol": r["tol"], "bands": r["bands"],
+            "note": r["note"], "conf": round(r["confidence"], 2), "box": r["box"], "crop": _url(r["crop"], 260)}
 
 
 def photo(buf, w, h):
-    vis, results = analyse(_bgr(buf, w, h))
-    return json.dumps({"annotated": _url(vis, 1400), "items": [_item(r) for r in results]})
+    """Зураг -> эсэргүүцэл бүрийн мэдээлэл + утгаар бүлэглэсэн тоо, байрлал, өнгө."""
+    results = analyse(_bgr(buf, w, h))
+    groups = summarise(results)
+    colors = group_colors(groups)
+    for g in groups:
+        b, gr, r = colors[g["value"]]
+        g["color"] = f"rgb({r},{gr},{b})"
+    return json.dumps({"items": [_item(r) for r in results], "groups": groups})
 
 
 def frame(buf, w, h):
-    return json.dumps(_item(recognise_aimed(_bgr(buf, w, h))))
+    """Камерын кадр -> олдсон эсэргүүцэл (хаана ч байж болно) эсвэл null."""
+    r = TRACKER.update(_bgr(buf, w, h))
+    return "null" if r is None else json.dumps(_item(r))
+
+
+def reset():
+    TRACKER.rect = None

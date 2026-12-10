@@ -1,122 +1,303 @@
+"use strict";
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let web, stream, votes = [], current = null;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function boot() {
-  try {
-    const py = await loadPyodide();
-    await py.loadPackage(["numpy", "opencv-python"]);
-    for (const f of ["resistor_codes.py", "neural.py", "resistor_vision.py", "web.py", "resistor_net.npz"]) {
-      const r = await fetch(f, {cache: "no-cache"});
-      if (!r.ok) throw new Error(f + " олдсонгүй");
-      py.FS.writeFile(f, new Uint8Array(await r.arrayBuffer()));
-    }
-    py.runPython("import sys; sys.path.insert(0, '.')");
-    web = py.pyimport("web");
-    $("status").textContent = "Бэлэн.";
-    $("pick").classList.remove("off");
-    $("camBtn").disabled = false;
-  } catch (e) { $("status").textContent = "Ачаалж чадсангүй: " + e.message; }
+const HEX = {Black: "#161616", Brown: "#7b3f12", Red: "#d62828", Orange: "#f77f00", Yellow: "#fcdc2a", Green: "#2a9d3a",
+  Blue: "#2a5fd6", Violet: "#8a4fd1", Grey: "#8d8d8d", White: "#f5f5f5", Gold: "#cfa43a", Silver: "#c0c0c8"};
+const MN = {Black: "Хар", Brown: "Хүрэн", Red: "Улаан", Orange: "Улбар шар", Yellow: "Шар", Green: "Ногоон", Blue: "Цэнхэр",
+  Violet: "Ягаан", Grey: "Саарал", White: "Цагаан", Gold: "Алт", Silver: "Мөнгө"};
+const DIGITS = ["Black", "Brown", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Grey", "White"];
+
+function fmt(v) {
+  const n = x => Number(x.toPrecision(6));
+  return v >= 1e6 ? n(v / 1e6) + "MΩ" : v >= 1e3 ? n(v / 1e3) + "kΩ" : n(v) + "Ω";
 }
 
-function pixels(source, sx, sy, sw, sh, maxSide) {
+/* ---------- Python ажилтан (Web Worker) ---------- */
+const worker = new Worker("worker.js");
+const pending = new Map();
+let seq = 0, ready = false;
+worker.onmessage = e => {
+  const m = e.data;
+  if (m.ready) { ready = true; $("status").textContent = "Бэлэн. Зураг оруулах эсвэл камер асаана уу."; $("drop").classList.remove("off"); $("camBtn").disabled = false; return; }
+  if (m.fatal) { $("status").textContent = "Ачаалж чадсангүй: " + m.fatal; return; }
+  const p = pending.get(m.id);
+  pending.delete(m.id);
+  if (p) m.ok ? p.res(m.data) : p.rej(new Error(m.err));
+};
+worker.onerror = e => { $("status").textContent = "Ажилтан алдаа гаргав: " + e.message; };
+function call(type, buf, w, h) {
+  return new Promise((res, rej) => {
+    const id = ++seq;
+    pending.set(id, {res, rej});
+    worker.postMessage({id, type, buf, w, h}, buf ? [buf.buffer] : []);
+  });
+}
+
+function grab(source, sw, sh, maxSide) {
   const k = Math.min(1, maxSide / Math.max(sw, sh));
   const c = document.createElement("canvas");
   c.width = Math.round(sw * k); c.height = Math.round(sh * k);
   const g = c.getContext("2d", {willReadFrequently: true});
-  g.drawImage(source, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  return [new Uint8Array(g.getImageData(0, 0, c.width, c.height).data.buffer), c.width, c.height];
+  g.drawImage(source, 0, 0, sw, sh, 0, 0, c.width, c.height);
+  return {canvas: c, buf: new Uint8Array(g.getImageData(0, 0, c.width, c.height).data), w: c.width, h: c.height};
 }
 
-$("file").onchange = async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  stopCamera();
-  $("status").textContent = "Шинжилж байна…";
-  await new Promise(r => setTimeout(r, 50));
+/* ---------- Резисторын зураг ---------- */
+const LAYOUT = {3: [85, 125, 165], 4: [72, 108, 144, 222], 5: [66, 96, 126, 156, 224], 6: [60, 88, 116, 144, 196, 236]};
+function resistorSVG(colors, n) {
+  n = n || colors.length || 4;
+  const xs = LAYOUT[n] || LAYOUT[4];
+  const bands = xs.map((x, i) => `<rect x="${x}" y="8" width="16" height="64" fill="${HEX[colors[i]] || "none"}" ${colors[i] ? "" : 'opacity="0"'}/>`).join("");
+  return `<svg viewBox="0 0 300 80" role="img" aria-label="эсэргүүцэл"><path d="M0 40h34M266 40h34" stroke="#8d8d9a" stroke-width="5" stroke-linecap="round"/>
+    <rect x="30" y="4" width="240" height="72" rx="34" fill="#efe1bd"/>${bands}<rect x="46" y="12" width="208" height="12" rx="6" fill="#fff" opacity=".35"/></svg>`;
+}
+
+/* ---------- Табууд ---------- */
+function setTab(name) {
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  $("tab-photo").hidden = name !== "photo";
+  $("tab-cam").hidden = name !== "cam";
+  if (name !== "cam") stopCamera();
+}
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+document.querySelectorAll("[data-go]").forEach(a => a.addEventListener("click", () => setTab(a.dataset.go)));
+
+/* ---------- Зургаар таних ---------- */
+let photo = null;   // {items, groups, base}
+$("file").onchange = e => { const f = e.target.files[0]; if (f) handleFile(f); e.target.value = ""; };
+["dragover", "dragenter"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
+
+async function handleFile(file) {
+  if (!ready) return;
+  $("busy").hidden = false; $("result").hidden = true;
   try {
     const bmp = await createImageBitmap(file, {imageOrientation: "from-image"});
-    const out = JSON.parse(web.photo(...pixels(bmp, 0, 0, bmp.width, bmp.height, 3200)));
-    show(out);
-    $("status").textContent = `${out.items.length} эсэргүүцэл олдлоо.`;
-  } catch (err) { $("status").textContent = "Зураг уншиж чадсангүй (JPG/PNG оруулна уу): " + err.message; }
-  e.target.value = "";
-};
-
-function row(it) {
-  return `<div class="row ${it.ok ? "" : "bad"}"><img src="${it.crop}" alt=""><div><b>${it.no}. ${esc(it.name)}</b><p>${esc(it.ok ? it.colors.join(" - ") : it.note)}</p></div></div>`;
+    const g = grab(bmp, bmp.width, bmp.height, 2400);
+    const out = JSON.parse(await call("photo", g.buf, g.w, g.h));
+    photo = {items: out.items, groups: out.groups, base: g.canvas, sel: undefined};
+    renderPhoto();
+    record(Object.fromEntries(out.groups.map(x => [x.name, x.count])));
+  } catch (err) {
+    $("status").textContent = "Зураг уншиж чадсангүй (JPG/PNG оруулна уу): " + err.message;
+  }
+  $("busy").hidden = true;
 }
 
-function show({annotated, items}) {
-  const counts = {};
-  items.forEach(i => counts[i.name] = (counts[i.name] || 0) + 1);
-  const ok = items.filter(i => i.ok), bad = items.filter(i => !i.ok);
-  $("result").innerHTML = `<h2>Үр дүн</h2><img src="${annotated}" alt="тэмдэглэсэн зураг">
-    <table><tr><th>Эсэргүүцэл</th><th>Тоо ширхэг</th></tr>${Object.entries(counts).map(([n, c]) => `<tr><td>${esc(n)}</td><td>${c}</td></tr>`).join("")}</table>
-    ${ok.map(row).join("")}
-    ${bad.length ? "<h2>Танигдаагүй — тусад нь ялгаад камераар шалгана</h2>" + bad.map(row).join("") : ""}`;
-  record(counts);
+function drawOverlay() {
+  const v = $("view"), base = photo.base, ctx = v.getContext("2d");
+  v.width = base.width; v.height = base.height;
+  ctx.drawImage(base, 0, 0);
+  const lw = Math.max(3, base.width / 320), colorOf = new Map(photo.groups.map(g => [g.value, g.color]));
+  ctx.font = `700 ${Math.max(14, base.width / 55)}px system-ui, sans-serif`;
+  ctx.textBaseline = "bottom";
+  for (const it of photo.items) {
+    const key = it.ok ? it.value : null;
+    const active = photo.sel === undefined || photo.sel === key;
+    ctx.globalAlpha = active ? 1 : 0.22;
+    ctx.strokeStyle = colorOf.get(key) || "#ff5566"; ctx.lineWidth = lw;
+    ctx.beginPath();
+    it.box.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath(); ctx.stroke();
+    const top = it.box.reduce((a, b) => b[1] < a[1] ? b : a), text = `#${it.no} ${it.ok ? it.name : "?"}`;
+    const tw = ctx.measureText(text).width + 12, fs = Math.max(14, base.width / 55);
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fillRect(top[0] - 2, top[1] - fs - 10, tw, fs + 8);
+    ctx.fillStyle = "#1a0838"; ctx.fillText(text, top[0] + 4, top[1] - 6);
+  }
+  ctx.globalAlpha = 1;
 }
 
-const load = () => { try { return JSON.parse(localStorage.getItem("resistorLog")) || {}; } catch { return {}; } };
-function today() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
-function record(counts) {
-  const log = load(), day = today();
-  log[day] = log[day] || {};
-  for (const [n, c] of Object.entries(counts)) log[day][n] = (log[day][n] || 0) + c;
-  try { localStorage.setItem("resistorLog", JSON.stringify(log)); } catch {}
-  draw(log);
+function renderPhoto() {
+  const {items, groups} = photo;
+  const kinds = groups.filter(g => g.value !== null).length, unk = items.filter(i => !i.ok);
+  $("total").textContent = items.length
+    ? `${items.length} эсэргүүцэл олдлоо · ${kinds} төрөл${unk.length ? " · " + unk.length + " танигдаагүй" : ""}`
+    : "Эсэргүүцэл олдсонгүй. Цагаан цаасан дээр, ойроос, гэрэлтэй дар.";
+  drawOverlay();
+  $("groups").innerHTML = groups.filter(g => g.value !== null).map(g => {
+    const first = items.find(i => i.no === g.numbers[0]);
+    const thumbs = g.numbers.slice(0, 5).map(n => `<img src="${items.find(i => i.no === n).crop}" alt="">`).join("");
+    return `<article class="gcard" data-v="${g.value}" style="--c:${g.color}">
+      <header><span class="dot"></span><h4>${esc(g.name)}</h4><span class="x">× ${g.count}</span></header>
+      ${resistorSVG(first.colors, first.bands)}
+      <p class="meta">${first.colors.map(c => MN[c] || c).join(" - ")} · ${esc(g.tol)} · ${first.bands} цагираг</p>
+      <div class="chips">${g.numbers.map(n => `<span>№${n}</span>`).join("")}</div>
+      <div class="thumbs">${thumbs}</div></article>`;
+  }).join("");
+  document.querySelectorAll(".gcard").forEach(card => card.onclick = () => {
+    const v = Number(card.dataset.v);
+    photo.sel = photo.sel === v ? undefined : v;
+    document.querySelectorAll(".gcard").forEach(c => c.classList.toggle("on", Number(c.dataset.v) === photo.sel));
+    drawOverlay();
+  });
+  $("unk").innerHTML = unk.length ? `<div class="unk"><h3>Танигдаагүй: ${unk.length}</h3>` + unk.map(i =>
+    `<div class="urow"><img src="${i.crop}" alt=""><div><b>№${i.no}</b><div>${esc(i.note || "тодорхойгүй")}</div></div></div>`).join("") +
+    "<p class=hint>Эдгээрийг ойроос, бүтэн биеийг нь камераар шалга.</p></div>" : "";
+  $("result").hidden = false;
+  $("result").scrollIntoView({behavior: "smooth", block: "start"});
 }
-function table(log) {
-  const days = Object.keys(log).sort();
-  const names = [...new Set(days.flatMap(d => Object.keys(log[d])))].sort();
-  return [["Эсэргүүцэл", ...days], ...names.map(n => [n, ...days.map(d => log[d][n] || "")])];
-}
-function draw(log = load()) {
-  $("log").innerHTML = table(log).map((r, i) => "<tr>" + r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join("") + "</tr>").join("");
-}
-$("csv").onclick = () => {
+
+function download(name, blob) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["﻿" + table(load()).map(r => r.join(",")).join("\n")], {type: "text/csv"}));
-  a.download = "resistor_log.csv"; a.click();
-};
-$("clear").onclick = () => { if (confirm("Бүртгэлийг устгах уу?")) { localStorage.removeItem("resistorLog"); draw(); } };
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const csvBlob = rows => new Blob(["﻿" + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")], {type: "text/csv"});
+$("dlPng").onclick = () => photo && $("view").toBlob(b => download("resistors_annotated.png", b));
+$("dlSum").onclick = () => photo && download("resistor_summary.csv", csvBlob([["Resistance", "Count", "Positions"],
+  ...photo.groups.map(g => [g.name, g.count, g.numbers.map(n => "#" + n).join(" ")])]));
+$("dlAll").onclick = () => photo && download("resistor_all.csv", csvBlob([["No", "Resistance", "Colors", "Tolerance", "Bands", "Confidence", "Note"],
+  ...photo.items.map(i => [i.no, i.name, i.colors.join(" - "), i.tol, i.bands || "", i.conf, i.note])]));
+
+/* ---------- Камер ---------- */
+let stream = null, votes = [], current = null;
+$("camBtn").onclick = () => stream ? stopCamera() : startCamera();
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1280}, height: {ideal: 720}, facingMode: {ideal: "environment"}}});
+  } catch (e) { $("live").textContent = "Камер нээгдсэнгүй: " + e.message; return; }
+  const mine = stream;
+  $("video").srcObject = stream; await $("video").play();
+  $("camEmpty").hidden = true; $("camBtn").firstChild.textContent = "Камер хаах";
+  $("live").textContent = "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь";
+  votes = []; current = null;
+  await call("reset");
+  while (stream === mine) {
+    const v = $("video");
+    if (v.videoWidth) {
+      const g = grab(v, v.videoWidth, v.videoHeight, 960);
+      try { onFrame(JSON.parse(await call("frame", g.buf, g.w, g.h)), g.w, v); }
+      catch (e) { $("live").textContent = "Алдаа: " + e.message; await sleep(1000); }
+    }
+    await sleep(20);
+  }
+}
 
 function stopCamera() {
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; votes = []; current = null;
-  $("cam").style.display = "none"; $("live").textContent = ""; $("keep").hidden = true;
-  $("camBtn").textContent = "Камер нээх";
+  if (!stream) return;
+  stream.getTracks().forEach(t => t.stop());
+  stream = null; current = null; votes = [];
+  $("video").srcObject = null; $("camEmpty").hidden = false;
+  $("camBtn").firstChild.textContent = "Камер асаах"; $("keep").hidden = true; $("live").textContent = "";
+  const o = $("ov"); o.getContext("2d").clearRect(0, 0, o.width, o.height);
 }
-$("camBtn").onclick = async () => {
-  if (stream) return stopCamera();
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1280}, height: {ideal: 720}, facingMode: "environment"}});
-  } catch (e) { $("status").textContent = "Камер нээгдсэнгүй: " + e.message; return; }
-  $("video").srcObject = stream; await $("video").play();
-  $("cam").style.display = "block"; $("camBtn").textContent = "Камер хаах";
-  $("live").textContent = "Эсэргүүцлийн биеийг шар хүрээнд яг дүүргэж барина уу";
-  tick(stream);
-};
-function tick(mine) {
-  if (stream !== mine) return;
-  const v = $("video"), w = v.videoWidth, h = v.videoHeight;
-  if (w) {
-    // resistor_vision.aim_box-той ижил хүрээ
-    const gh = (w * .26 / 3.2) / h * 100;
-    Object.assign($("guide").style, {left: "37%", width: "26%", top: (50 - gh / 2) + "%", height: gh + "%"});
-    const it = JSON.parse(web.frame(...pixels(v, 0, 0, w, h, 1280)));
-    votes.push(it && it.ok ? it.name : null); votes = votes.slice(-10);
-    const count = {};
-    votes.filter(Boolean).forEach(x => count[x] = (count[x] || 0) + 1);
-    const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
-    current = first && first[1] >= 3 && (!second || first[1] >= 3 * second[1]) ? first[0] : null;
-    $("live").textContent = current || "? — биеийг нь хүрээнд тааруулаад хөдөлгөлгүй барь";
-    $("keep").hidden = !current;
-  }
-  setTimeout(() => tick(mine), 150);
+
+function onFrame(it, fw, video) {
+  votes.push(it && it.ok ? it.name : null);
+  votes = votes.slice(-10);
+  const count = {};
+  votes.filter(Boolean).forEach(x => count[x] = (count[x] || 0) + 1);
+  const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
+  current = first && first[1] >= 3 && (!second || first[1] >= 3 * second[1]) ? first[0] : null;
+  $("live").textContent = !it ? "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь"
+    : current ? `${current}  ${it.tol || ""}` : "? Хөдөлгөөнгүй барь, бүх цагирагийг харуул";
+  $("keep").hidden = !current;
+  const o = $("ov"), cw = o.clientWidth, ch = o.clientHeight;
+  o.width = cw; o.height = ch;
+  const g = o.getContext("2d");
+  g.clearRect(0, 0, cw, ch);
+  const gw = cw * 0.34, gh = gw / 3.2;
+  g.setLineDash([10, 8]); g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 2;
+  g.strokeRect((cw - gw) / 2, (ch - gh) / 2, gw, gh); g.setLineDash([]);
+  if (!it) return;
+  const s = Math.max(cw / video.videoWidth, ch / video.videoHeight), k = video.videoWidth / fw * s;
+  const ox = (cw - video.videoWidth * s) / 2, oy = (ch - video.videoHeight * s) / 2;
+  g.strokeStyle = current ? "#4cf0a4" : "#ffc247"; g.lineWidth = 4; g.lineJoin = "round";
+  g.beginPath();
+  it.box.forEach(([x, y], i) => i ? g.lineTo(x * k + ox, y * k + oy) : g.moveTo(x * k + ox, y * k + oy));
+  g.closePath(); g.stroke();
 }
 $("keep").onclick = () => current && record({[current]: 1});
 
-draw();
-boot();
+/* ---------- Бүртгэл ---------- */
+const loadLog = () => { try { return JSON.parse(localStorage.getItem("resistorLog")) || {}; } catch { return {}; } };
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+function record(counts) {
+  const log = loadLog(), day = today();
+  log[day] = log[day] || {};
+  for (const [n, c] of Object.entries(counts)) log[day][n] = (log[day][n] || 0) + c;
+  try { localStorage.setItem("resistorLog", JSON.stringify(log)); } catch {}
+  drawLog();
+}
+function logRows() {
+  const log = loadLog(), days = Object.keys(log).sort();
+  const names = [...new Set(days.flatMap(d => Object.keys(log[d])))].sort();
+  return [["Эсэргүүцэл", ...days], ...names.map(n => [n, ...days.map(d => log[d][n] || "")])];
+}
+function drawLog() {
+  const rows = logRows();
+  $("logTable").innerHTML = rows.length > 1 ? rows.map((r, i) => "<tr>" + r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join("") + "</tr>").join("")
+    : "<tr><td>Одоогоор бүртгэл алга.</td></tr>";
+}
+$("csv").onclick = () => download("resistor_log.csv", csvBlob(logRows()));
+$("clear").onclick = () => { if (confirm("Бүртгэлийг устгах уу?")) { localStorage.removeItem("resistorLog"); drawLog(); } };
+
+/* ---------- Калькулятор ---------- */
+const MULT = Object.fromEntries([...DIGITS.map((c, i) => [c, 10 ** i]), ["Gold", 0.1], ["Silver", 0.01]]);
+const TOL = {Brown: 1, Red: 2, Green: 0.5, Blue: 0.25, Violet: 0.1, Grey: 0.05, Gold: 5, Silver: 10};
+const PPM = {Black: 250, Brown: 100, Red: 50, Orange: 15, Yellow: 25, Green: 20, Blue: 10, Violet: 5, Grey: 1};
+const D = {opts: DIGITS, label: "Цифр", info: c => DIGITS.indexOf(c)};
+const M = {opts: [...DIGITS, "Gold", "Silver"], label: "Үржүүлэгч", info: c => "×" + MULT[c]};
+const T = {opts: Object.keys(TOL), label: "Хүлцэл", info: c => "±" + TOL[c] + "%"};
+const P = {opts: Object.keys(PPM), label: "Температур", info: c => PPM[c] + " ppm/°C"};
+const KINDS = {3: [D, D, M], 4: [D, D, M, T], 5: [D, D, D, M, T], 6: [D, D, D, M, T, P]};
+const DEFAULT = {3: ["Brown", "Black", "Red"], 4: ["Brown", "Black", "Red", "Gold"], 5: ["Brown", "Black", "Black", "Red", "Brown"],
+  6: ["Brown", "Black", "Black", "Red", "Brown", "Brown"]};
+let calcN = 4, pick = [...DEFAULT[4]];
+
+function calcValue(n, c) {
+  const nd = n >= 5 ? 3 : 2;
+  const num = c.slice(0, nd).reduce((a, x) => a * 10 + DIGITS.indexOf(x), 0);
+  const value = num * MULT[c[nd]];
+  const tol = n === 3 ? 20 : TOL[c[nd + 1]];
+  return {value, tol, bad: c[0] === "Black"};
+}
+
+function drawCalc() {
+  const kinds = KINDS[calcN];
+  $("calcSvg").innerHTML = resistorSVG(pick, calcN);
+  $("rows").innerHTML = kinds.map((k, i) => `<div class="row"><span>${i + 1}. ${k.label}</span><div class="sw">` +
+    k.opts.map(c => `<button style="--c:${HEX[c]}" class="${pick[i] === c ? "on" : ""}" data-i="${i}" data-c="${c}" title="${MN[c]}: ${k.info(c)}" aria-label="${MN[c]}"></button>`).join("") +
+    "</div></div>").join("");
+  $("rows").querySelectorAll("button").forEach(b => b.onclick = () => { pick[+b.dataset.i] = b.dataset.c; drawCalc(); });
+  document.querySelectorAll("#nSel button").forEach(b => b.classList.toggle("on", +b.dataset.n === calcN));
+  const r = calcValue(calcN, pick);
+  $("cVal").textContent = r.bad ? "1-р цифр хар байж болохгүй" : fmt(r.value);
+  $("cTol").textContent = r.bad ? "" : `±${r.tol}%` + (calcN === 6 ? ` · ${PPM[pick[5]]} ppm/°C` : "");
+  $("cRange").textContent = r.bad ? "" : `${fmt(r.value * (1 - r.tol / 100))} … ${fmt(r.value * (1 + r.tol / 100))}`;
+}
+document.querySelectorAll("#nSel button").forEach(b => b.onclick = () => { calcN = +b.dataset.n; pick = [...DEFAULT[calcN]]; drawCalc(); });
+
+function parseValue(text) {
+  const m = text.trim().replace(/[Ωω]|ohm/gi, "").replace(",", ".").match(/^(\d+(?:\.\d+)?)\s*([rkm]?)(\d*)$/i);
+  if (!m) return null;
+  const unit = {"": 1, r: 1, k: 1e3, m: 1e6}[m[2].toLowerCase()];
+  return Number(m[3] ? `${m[1]}.${m[3]}` : m[1]) * unit;
+}
+function bandsFor(value, digits, tol) {
+  for (let e = -2; e <= 9; e++) {
+    const base = value / 10 ** e, r = Math.round(base);
+    if (r >= 10 ** (digits - 1) && r < 10 ** digits && Math.abs(base - r) < 1e-6 * r) {
+      const mult = e < 0 ? (e === -1 ? "Gold" : "Silver") : DIGITS[e];
+      return [...String(r).split("").map(d => DIGITS[+d]), mult, tol];
+    }
+  }
+  return null;
+}
+$("rev").oninput = () => {
+  const v = parseValue($("rev").value), out = $("revOut");
+  if (v === null || v <= 0) { out.innerHTML = $("rev").value ? "Утгыг ойлгосонгүй. Жишээ: 4.7k, 220, 1M5" : ""; return; }
+  out.innerHTML = [[2, "Gold", "4 цагираг (±5%)"], [3, "Brown", "5 цагираг (±1%)"]].map(([d, t, label]) => {
+    const c = bandsFor(v, d, t);
+    return c ? `<div><b>${fmt(v)}</b> · ${label}${resistorSVG(c, c.length)}<div>${c.map(x => MN[x]).join(" - ")}</div></div>`
+      : `<div>${label}: ${fmt(v)}-ийг ${d} оронтой тоогоор илэрхийлэх боломжгүй.</div>`;
+  }).join("");
+};
+
+drawLog();
+drawCalc();

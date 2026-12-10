@@ -1,14 +1,16 @@
 """Эсэргүүцэл олох (OpenCV) + цагираг унших (neural.py дахь сургасан сүлжээ).
-Олон эсэргүүцэлтэй зураг: цайвар, нэг өнгийн дэвсгэр, бие биедээ хүрэхгүй.
-Камер: биеийг онилох хүрээнд тааруулна (дэвсгэр хамаагүй)."""
+
+analyse(img)  : олон эсэргүүцэлтэй зураг (цайвар дэвсгэр дээр тарсан)
+Tracker       : камер. Эсэргүүцлийг гартаа барьсан ч, хаана ч байсан бүтэн биеийг нь олж дагана."""
 import cv2
 import numpy as np
 
 import neural
 from resistor_codes import format_ohm
 
-MIN_BODY_PX = 70          # биеийн урт үүнээс бага бол цагираг ялгагдахгүй
-MIN_CONFIDENCE = 0.6      # үүнээс бага итгэлцэлтэй бол Unknown
+MIN_BODY_PX = 60          # биеийн урт үүнээс бага бол цагираг ялгагдахгүй
+MIN_CONFIDENCE = 0.5      # үүнээс бага итгэлцэлтэй бол Unknown
+MIN_STRUCTURE = 0.25      # камер: энэ оноогоос бага бол "эсэргүүцэл алга"
 
 
 def background_model(img):
@@ -83,7 +85,7 @@ def detect(img):
     return found
 
 
-def crop_rotated(img, rect, pad=0.0):
+def crop_rotated(img, rect, pad=0.0, interp=cv2.INTER_CUBIC):
     """Эх (бүрэн нягтралтай) зургаас урт тэнхлэгийг хэвтээ болгож тайрна."""
     (cx, cy), (w, h), ang = rect
     if w < h:
@@ -93,22 +95,239 @@ def crop_rotated(img, rect, pad=0.0):
     M = cv2.getRotationMatrix2D((cx, cy), ang, 1.0)
     M[0, 2] += cw / 2 - cx
     M[1, 2] += ch / 2 - cy
-    return cv2.warpAffine(img, M, (cw, ch), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return cv2.warpAffine(img, M, (cw, ch), flags=interp, borderMode=cv2.BORDER_REPLICATE)
 
 
-def read_crop(crop):
-    """Хэвтээ тайрсан биеэс утгыг уншина: dict(status, value, colors, note, crop, confidence)."""
-    result = {"status": "unknown", "value": None, "colors": [], "note": "", "crop": crop, "confidence": 0.0}
-    out = neural.read(crop)
+def _stripes(img, rect):
+    """Хурдан шүүлт: тайралтад 3-5 нарийн, өнгөөрөө ялгарах цагираг шиг зураас байна уу (0..1).
+    Текст, ирмэг, арьсыг (олон зураас, эсвэл огт байхгүй) хасна."""
+    c = crop_rotated(img, rect, interp=cv2.INTER_LINEAR)
+    h = c.shape[0]
+    if h < 4 or c.shape[1] < 8:
+        return 0.0
+    c = cv2.resize(c[h // 4:3 * h // 4], (64, 4), interpolation=cv2.INTER_AREA)
+    lab = cv2.cvtColor(c.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
+    prof = np.median(lab, axis=0)
+    dev = np.linalg.norm((prof - np.median(prof, axis=0)) * np.array([0.5, 1.0, 1.0], np.float32), axis=1)
+    dev = np.convolve(dev, np.ones(3) / 3, mode="same")
+    dev[:2] = dev[-2:] = 0
+    peak = float(dev.max())
+    if peak < 0.06:
+        return 0.0
+    segs, start = [], None
+    for i, on in enumerate(list(dev > 0.28 * peak) + [False]):
+        if on and start is None:
+            start = i
+        if not on and start is not None:
+            if i - start <= 10:
+                segs.append((start, i))
+            start = None
+    if not 3 <= len(segs) <= 6:
+        return 0.0
+    flat = float(np.median(dev))
+    return min(peak / 0.25, 1.0) * (1 - min(flat / peak, 1.0))
+
+
+def _structure(img, rect):
+    """Сүлжээгээр: цагираг шиг бүтэцтэй бөгөөд хүчинтэй утга гарах магадлалтай эсэх."""
+    p = neural.column_probs(crop_rotated(img, rect))
+    s = neural.structure_score(p)
+    if s < 0.2:
+        return 0.1 * s
+    out = neural.value_scores_from(p)
     if out is None:
-        result["note"] = "4 цагираг ялгагдсангүй"
+        return 0.0
+    scores = out[0]
+    z = float(scores.sum())
+    fit = min(1.0, (z / 0.01) ** 0.5)
+    return s * fit * (0.5 + 0.5 * float(scores.max()) / max(z, 1e-12))
+
+
+def _best(img, rects, small=None, scale=1.0, shortlist=5):
+    """Олон тайралтаас хурдан ялгаралтаар шүүж, сүлжээгээр хамгийн сайныг нь сонгоно."""
+    probe = small if small is not None else img
+    ranked = sorted(rects, key=lambda r: -_stripes(probe, _scaled(r, scale) if small is not None else r))
+    best, best_score = None, -1.0
+    for r in ranked[:shortlist]:
+        score = _structure(img, r)
+        if score > best_score:
+            best, best_score = r, score
+    return best, best_score
+
+
+def _scaled(rect, k):
+    (cx, cy), (w, h), a = rect
+    return ((cx * k, cy * k), (w * k, h * k), a)
+
+
+def refine_rect(img, rect):
+    """detect()-ийн тэгш өнцөгтийг эргэлт, урт, өргөнөөр бага зэрэг хөдөлгөж хамгийн сайн таарахыг олно."""
+    (cx, cy), (w, h), a = rect
+    if w < h:
+        w, h, a = h, w, a + 90
+    variants = [((cx, cy), (w * sl, h * sh), a + da)
+                for da in (-8, -4, 0, 4, 8) for sl in (0.9, 1.0, 1.12) for sh in (1.0, 1.2)]
+    best, _ = _best(img, variants, shortlist=4)
+    return best or rect
+
+
+def _propose(small, top=70):
+    """Бүх байрлал, эргэлт, хэмжээгээр цагираг шиг зураастай цонхнуудыг вектороор хурдан шүүнэ.
+    Буцаах нь: [(оноо, (төв x, y), (урт, өндөр), өнцөг)] жижиг зургийн координатад."""
+    h, w = small.shape[:2]
+    S = int(np.hypot(h, w)) + 2
+    lab0 = cv2.cvtColor(small.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
+    ones = np.ones((h, w), np.float32)
+    weight = np.array([0.5, 1.0, 1.0], np.float32)
+    found = []
+    for ang in range(0, 180, 8):
+        M = cv2.getRotationMatrix2D((w / 2, h / 2), ang, 1.0)
+        M[0, 2] += S / 2 - w / 2
+        M[1, 2] += S / 2 - h / 2
+        lab = cv2.warpAffine(lab0, M, (S, S), flags=cv2.INTER_LINEAR)
+        valid = cv2.warpAffine(ones, M, (S, S), flags=cv2.INTER_NEAREST)
+        inv = cv2.invertAffineTransform(M)
+        for frac in SIZES:
+            Lw = frac * max(h, w)
+            Lh = Lw / 3.2
+            if Lw > S or Lh < 5:
+                continue
+            band = cv2.boxFilter(lab, -1, (1, max(1, int(Lh / 2))))
+            vband = cv2.boxFilter(valid, -1, (1, int(Lh))) > 0.99
+            xs = np.arange(0, S - int(Lw), max(2, int(Lw / 5)))
+            ys = np.arange(int(Lh / 2), S - int(Lh / 2), max(2, int(Lh / 3)))
+            if len(xs) == 0 or len(ys) == 0:
+                continue
+            gx, gy = np.meshgrid(xs, ys)
+            gx, gy = gx.ravel(), gy.ravel()
+            ok = vband[gy, gx] & vband[gy, gx + int(Lw) - 1]
+            gx, gy = gx[ok], gy[ok]
+            if len(gx) == 0:
+                continue
+            cols = gx[:, None] + np.linspace(0, Lw - 1, 64).astype(int)[None, :]
+            prof = band[gy[:, None], cols]                                   # (n,64,3)
+            dev = np.linalg.norm((prof - np.median(prof, axis=1, keepdims=True)) * weight, axis=2)
+            dev = (dev + np.roll(dev, 1, 1) + np.roll(dev, -1, 1)) / 3
+            dev[:, :2] = 0
+            dev[:, -2:] = 0
+            peak = dev.max(1)
+            mask = dev > 0.28 * peak[:, None]
+            runs = (mask[:, 1:] & ~mask[:, :-1]).sum(1) + mask[:, 0]
+            flat = np.median(dev, axis=1) / np.maximum(peak, 1e-6)
+            score = np.where((peak > 0.06) & (runs >= 3) & (runs <= 6) & (mask.sum(1) <= 30),
+                             np.minimum(peak / 0.25, 1.0) * (1 - np.minimum(flat, 1.0)) * np.clip(1 - (mask.sum(1) - 12) / 18.0, 0.05, 1.0), 0.0)
+            for i in np.argsort(-score)[:6]:
+                if score[i] <= 0:
+                    break
+                cx, cy = inv @ np.array([gx[i] + Lw / 2, gy[i], 1.0])
+                found.append((float(score[i]), (float(cx), float(cy)), (Lw, Lh), float(ang)))
+    found.sort(key=lambda t: -t[0])
+    picked = []
+    for sc, c, sz, ang in found:             # ойролцоо давхардлыг хасна
+        if all(np.hypot(c[0] - p[1][0], c[1] - p[1][1]) > 0.25 * sz[0] or abs((ang - p[3] + 90) % 180 - 90) > 16
+               for p in picked):
+            picked.append((sc, c, sz, ang))
+        if len(picked) >= top:
+            break
+    return picked
+
+
+def _result(img, rect, views=3):
+    result = read_crop(crop_rotated(img, rect), views)
+    result["rect"] = rect
+    result["box"] = cv2.boxPoints(rect).astype(int).tolist()
+    return result
+
+
+SIZES = (0.10, 0.13, 0.17, 0.22, 0.28, 0.36, 0.46)      # биеийн урт / кадрын урт
+
+
+def locate(frame, prev=None):
+    """Кадрын аль ч хэсэгт, ямар ч эргэлттэй байгаа эсэргүүцлийг олно. (rect, оноо) буцаана."""
+    H, W = frame.shape[:2]
+    k = min(1.0, 480 / max(H, W))
+    small = cv2.resize(frame, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else frame
+    M = max(H, W)
+    rects = []
+    if prev is not None:                      # өмнөх байрлалын орчин
+        (cx, cy), (w, h), a = prev
+        if w < h:
+            w, h, a = h, w, a + 90
+        ux, uy = np.cos(np.radians(a)), np.sin(np.radians(a))
+        for da in (-10, -5, 0, 5, 10):
+            for sc in (0.88, 1.0, 1.12):
+                for dx in (-0.08, 0, 0.08):
+                    for dy in (-0.2, 0, 0.2):
+                        ox, oy = dx * w * ux - dy * h * uy, dx * w * uy + dy * h * ux
+                        rects.append(((cx + ox, cy + oy), (w * sc, h * sc), a + da))
+        best, score = _best(frame, rects, small, k, shortlist=3)
+        if score >= MIN_STRUCTURE:
+            return best, score
+    # Камерын голд хүрээ харагдана: эсэргүүцлийн бүтэн биеийг түүн рүү ойролцоо тааруулахад хангалттай.
+    # Төв, хэмжээ, эргэлтийг хүрээний орчинд хайна.
+    rects = []
+    for fx in (-0.08, 0.0, 0.08):
+        for fy in (-0.06, 0.0, 0.06):
+            for f in (0.17, 0.23, 0.30):
+                L = f * M
+                for ang in range(0, 180, 8):
+                    rects.append(((W / 2 + fx * W, H / 2 + fy * H), (L, L / 3.2), ang))
+    best, best_score = _best(frame, rects, small, k, shortlist=10)
+    if best is not None and best_score >= 0.15:
+        fine, fs = _best(frame, _variants(best), small, k, shortlist=5)
+        if fine is not None and fs > best_score:
+            best, best_score = fine, fs
+    return (best, best_score) if best is not None and best_score >= MIN_STRUCTURE else (None, best_score)
+
+
+def _variants(rect):
+    (cx, cy), (w, h), a = rect
+    if w < h:
+        w, h, a = h, w, a + 90
+    ux, uy = np.cos(np.radians(a)), np.sin(np.radians(a))
+    out = []
+    for da in (-8, -4, 0, 4, 8):
+        for sc in (0.85, 1.0, 1.15):
+            for dx in (-0.25, -0.12, 0, 0.12, 0.25):
+                for dy in (-0.15, 0, 0.15):
+                    ox, oy = dx * w * ux - dy * h * uy, dx * w * uy + dy * h * ux
+                    out.append(((cx + ox, cy + oy), (w * sc, h * sc), a + da))
+    return out
+
+
+class Tracker:
+    """Камерын кадр бүрт дуудна. Эсэргүүцлийг олоод дараагийн кадрт түүний орчноос хайна."""
+
+    def __init__(self):
+        self.rect = None
+
+    def update(self, frame):
+        rect, score = locate(frame, self.rect)
+        self.rect = rect
+        if rect is None:
+            return None
+        result = _result(frame, rect, views=1)
+        result["structure"] = score
         return result
-    value, colors, confidence, flipped = out
-    result["confidence"] = confidence
+
+
+def read_crop(crop, views=3):
+    """Хэвтээ тайрсан биеэс утгыг уншина."""
+    result = {"status": "unknown", "value": None, "colors": [], "note": "", "crop": crop,
+              "confidence": 0.0, "tol": "", "bands": 0}
+    if max(crop.shape[:2]) < MIN_BODY_PX:
+        result["note"] = "хэт жижиг: ойртуулж дарна уу"
+        return result
+    out = neural.read(crop, views)
+    if out is None:
+        result["note"] = "цагираг ялгагдсангүй"
+        return result
+    value, colors, confidence, flipped, bands = out
+    result.update(confidence=confidence, bands=bands)
     if flipped:
         result["crop"] = cv2.rotate(crop, cv2.ROTATE_180)   # хүлцэл баруун талд харагдана
     if confidence >= MIN_CONFIDENCE:
-        result.update(status="ok", value=value, colors=colors)
+        result.update(status="ok", value=value, colors=colors, tol=neural.tolerance_text(colors))
     elif confidence >= 0.2:
         result["note"] = f"эргэлзээтэй, магадгүй {format_ohm(value)} ({confidence:.0%})"
     else:
@@ -116,57 +335,107 @@ def read_crop(crop):
     return result
 
 
-def recognise(img, rect):
-    crop = crop_rotated(img, rect)
-    if max(crop.shape[:2]) < MIN_BODY_PX:
-        return {"status": "unknown", "value": None, "colors": [], "crop": crop, "confidence": 0.0,
-                "note": "хэт жижиг: ойртуулж дарна уу"}
-    return read_crop(crop)
-
-
-def aim_box(width, height):
-    """Камерын кадрын голд байх онилох хүрээ (x0, y0, x1, y1)."""
-    bw = int(width * 0.26)
-    bh = int(bw / 3.2)
-    x0, y0 = (width - bw) // 2, (height - bh) // 2
-    return x0, y0, x0 + bw, y0 + bh
-
-
-def recognise_aimed(frame):
-    """Хүрээнд тааруулж барьсан эсэргүүцлийг уншина (гарт барьж болно)."""
-    x0, y0, x1, y1 = aim_box(frame.shape[1], frame.shape[0])
-    center, size = ((x0 + x1) / 2, (y0 + y1) / 2), (x1 - x0, y1 - y0)
-
-    def sharpness(angle):          # цагираг босоо болсон үед баганын ялгаа хамгийн тод
-        c = crop_rotated(frame, (center, size, angle)).astype(np.float32)
-        h = c.shape[0]
-        return float(np.abs(np.diff(c[h // 4:3 * h // 4].mean(0), axis=0)).sum())
-
-    angle = max(range(-14, 15, 2), key=sharpness)
-    return read_crop(crop_rotated(frame, (center, size, angle)))
-
-
-def analyse(img):
-    """Бүтэн зураг -> (тэмдэглэсэн зураг, эсэргүүцэл бүрийн үр дүн)."""
-    vis, results = img.copy(), []
-    t = max(2, max(img.shape[:2]) // 600)
-    for i, item in enumerate(detect(img), 1):
-        if item["ok"]:
-            r = recognise(img, item["rect"])
-        else:
-            r = {"status": "unknown", "value": None, "colors": [], "crop": crop_rotated(img, item["rect"]),
-                 "note": "хэлбэр тодорхойгүй (давхацсан/наалдсан байж магадгүй)"}
-        r["no"] = i
-        results.append(r)
-        box = cv2.boxPoints(item["rect"]).astype(np.int32)
-        color = (0, 170, 0) if r["status"] == "ok" else (0, 0, 255)
-        cv2.polylines(vis, [box], True, color, t)
-        label = f"{i}: {short(r['value'])}" if r["status"] == "ok" else f"{i}: ?"
-        org = (int(box[:, 0].min()), max(20, int(box[:, 1].min()) - 2 * t))
-        cv2.putText(vis, label, org, cv2.FONT_HERSHEY_SIMPLEX, t * 0.35, color, t)
-    return vis, results
-
-
 def short(v):
     """OpenCV Ω тэмдэг зурж чаддаггүй тул ASCII шошго."""
     return f"{v/1e6:g}M" if v >= 1e6 else f"{v/1e3:g}k" if v >= 1e3 else f"{v:g}R"
+
+
+def analyse(img):
+    """Бүтэн зураг -> эсэргүүцэл бүрийн үр дүн (rect, box, утга, итгэлцэл...)."""
+    items = detect(img)
+    results = []
+    for item in items:
+        rect = item["rect"]
+        if item["ok"]:
+            r = _result(img, refine_rect(img, rect))
+        else:                        # наалдсан, давхацсан байж болзошгүй: тэр хэсгээс дахин хайна
+            r = None
+            x, y = map(int, rect[0])
+            half = int(max(rect[1]) * 0.7)
+            x0, y0 = max(0, x - half), max(0, y - half)
+            region = img[y0:y + half, x0:x + half]
+            if min(region.shape[:2]) > 40:
+                found, _ = locate(region)
+                if found is not None:
+                    (cx, cy), sz, ang = found
+                    cand = _result(img, ((cx + x0, cy + y0), sz, ang))
+                    r = cand if cand["status"] == "ok" else None
+            if r is None:
+                r = _result(img, rect)
+                r["status"], r["note"] = "unknown", "хэлбэр тодорхойгүй (давхацсан/наалдсан байж магадгүй)"
+        results.append(r)
+    if not results:                  # дэвсгэр нэг өнгөгүй: камерын арга ашиглана
+        rect, _ = locate(img)
+        if rect is not None:
+            results.append(_result(img, rect))
+    for i, r in enumerate(results, 1):
+        r["no"] = i
+    return results
+
+
+def summarise(results):
+    """Утга бүрээр бүлэглэнэ: [{value, name, count, numbers, tol}], Unknown сүүлд."""
+    groups = {}
+    for r in results:
+        key = r["value"] if r["status"] == "ok" else None
+        g = groups.setdefault(key, {"value": key, "name": format_ohm(key) if key is not None else "Unknown",
+                                    "count": 0, "numbers": [], "tol": r["tol"]})
+        g["count"] += 1
+        g["numbers"].append(r["no"])
+    return sorted(groups.values(), key=lambda g: (g["value"] is None, g["value"] or 0))
+
+
+def group_colors(groups):
+    """Бүлэг бүрт ялгарах өнгө (BGR). Unknown = улаан."""
+    out = {}
+    for i, g in enumerate([g for g in groups if g["value"] is not None]):
+        hsv = np.uint8([[[int((i * 47) % 180), 200, 230]]])
+        out[g["value"]] = tuple(int(c) for c in cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)[0, 0])
+    out[None] = (60, 60, 230)
+    return out
+
+
+def annotate(img, results):
+    """Эсэргүүцэл бүрийг өөрийн бүлгийн өнгөөр хүрээлж, дугаар, утгыг бичнэ."""
+    colors = group_colors(summarise(results))
+    vis = img.copy()
+    t = max(2, max(img.shape[:2]) // 600)
+    for r in results:
+        value = r["value"] if r["status"] == "ok" else None
+        color = colors[value]
+        box = np.array(r["box"], np.int32)
+        cv2.polylines(vis, [box], True, color, t)
+        label = f"#{r['no']} {short(value)}" if value is not None else f"#{r['no']} ?"
+        org = (int(box[:, 0].min()), max(20, int(box[:, 1].min()) - 2 * t))
+        cv2.putText(vis, label, org, cv2.FONT_HERSHEY_SIMPLEX, t * 0.4, (0, 0, 0), t + 3)
+        cv2.putText(vis, label, org, cv2.FONT_HERSHEY_SIMPLEX, t * 0.4, color, t)
+    return vis
+
+
+def group_sheet(group, results, height=90):
+    """Нэг утгатай бүх эсэргүүцлийн зургийг дугаартай нь нэг хуудсанд цуглуулна."""
+    tiles = []
+    for r in results:
+        if r["no"] not in group["numbers"]:
+            continue
+        c = r["crop"]
+        tile = cv2.resize(c, (max(1, int(c.shape[1] * height / c.shape[0])), height))
+        cv2.putText(tile, f"#{r['no']}", (4, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4)
+        cv2.putText(tile, f"#{r['no']}", (4, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+        tiles.append(tile)
+    width = max(sum(t.shape[1] + 6 for t in tiles[:4]), 200)
+    rows, row, w = [], [], 0
+    for t in tiles:
+        if row and w + t.shape[1] > width:
+            rows.append(row)
+            row, w = [], 0
+        row.append(t)
+        w += t.shape[1] + 6
+    rows.append(row)
+    sheet = np.full((len(rows) * (height + 6) + 6, width + 6, 3), 255, np.uint8)
+    for i, row in enumerate(rows):
+        x = 6
+        for t in row:
+            sheet[6 + i * (height + 6):6 + i * (height + 6) + height, x:x + t.shape[1]] = t
+            x += t.shape[1] + 6
+    return sheet

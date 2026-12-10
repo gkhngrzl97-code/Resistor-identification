@@ -1,16 +1,17 @@
 """python live_camera.py [камерын дугаар]
-Эсэргүүцлийг УТСААР нь барьж, биеийг нь шар хүрээний дотор бараг дүүргэж хэвтээ тааруулна.
-q = гарах, space = Excel-д бүртгэх, s = зургийг unknown хавтсанд хадгалах"""
+Эсэргүүцлээ гартаа барьж, БҮТЭН БИЕИЙГ нь камерт харуул. Хаана ч байсан, ямар ч эргэлттэй байсан олж дагана.
+Хуруугаараа цагирагийг бүү халхал. q = гарах, space = Excel-д бүртгэх, s = зургийг хадгалах."""
 import os
 import sys
 import time
 from collections import Counter, deque
 
 import cv2
+import numpy as np
 
 from excel_log import log_counts
 from pipeline import OUT, write_png
-from resistor_vision import aim_box, recognise_aimed, short
+from resistor_vision import Tracker, short
 
 
 def open_camera(index):
@@ -33,26 +34,36 @@ def main():
     cap = open_camera(int(sys.argv[1]) if len(sys.argv) > 1 else 0)
     unknown = os.path.join(OUT, "unknown")
     os.makedirs(unknown, exist_ok=True)
-    votes, last, frame_i, label, stable = deque(maxlen=12), None, 0, "...", None
+    tracker = Tracker()
+    votes, last, box, frame_i, label, stable = deque(maxlen=10), None, None, 0, "show the whole resistor", None
     while True:
         ok, frame = cap.read()
         if not ok:
             print("Камераас кадр ирсэнгүй.")
             break
         frame_i += 1
-        x0, y0, x1, y1 = aim_box(frame.shape[1], frame.shape[0])
         if frame_i % 3 == 0:
-            last = recognise_aimed(frame)
-            votes.append(last["value"])
-            answers = Counter(v for v in votes if v is not None).most_common(2)
-            # дор хаяж 4 кадр ижил, дараагийнхаас 3 дахин олон байж гэмээнэ харуулна
-            stable = None
-            if answers and answers[0][1] >= 4 and (len(answers) == 1 or answers[0][1] >= 3 * answers[1][1]):
-                stable = answers[0][0]
-            label = short(stable) if stable is not None else "? align the resistor, hold still"
+            work = cv2.resize(frame, (960, int(960 * frame.shape[0] / frame.shape[1])))
+            k = frame.shape[1] / 960
+            last = tracker.update(work)
+            if last is None:
+                votes.clear()
+                box, stable, label = None, None, "show the whole resistor"
+            else:
+                box = (np.array(last["box"]) * k).astype(np.int32)
+                votes.append(last["value"] if last["status"] == "ok" else None)
+                answers = Counter(v for v in votes if v is not None).most_common(2)
+                stable = None
+                if answers and answers[0][1] >= 4 and (len(answers) == 1 or answers[0][1] >= 3 * answers[1][1]):
+                    stable = answers[0][0]
+                label = short(stable) + "  " + last["tol"] if stable is not None else "? hold still, show all bands"
         view = frame.copy()
-        cv2.rectangle(view, (x0 - 2, y0 - 2), (x1 + 2, y1 + 2), (0, 255, 255), 2)
-        cv2.putText(view, label, (20, 45), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 2)
+        gh_, gw_ = frame.shape[:2]
+        bw = int(gw_ * 0.34)
+        cv2.rectangle(view, ((gw_ - bw) // 2, (gh_ - bw // 3) // 2), ((gw_ + bw) // 2, (gh_ + bw // 3) // 2), (200, 200, 200), 1)
+        if box is not None:
+            cv2.polylines(view, [box], True, (0, 220, 0) if stable is not None else (0, 200, 255), 3)
+        cv2.putText(view, label, (20, 45), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 3)
         cv2.putText(view, "space log | s save | q quit", (20, frame.shape[0] - 25),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
         cv2.imshow("Resistor", view)
