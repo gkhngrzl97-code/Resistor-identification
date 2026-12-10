@@ -72,12 +72,29 @@ def _segments(fg, thr):
     return segs
 
 
+def _split_runs(segs, p):
+    """Хоорондоо хоосон зайгүй залгаа хоёр өөр өнгийг (жишээ нь алт+улаан) салгана."""
+    out = []
+    arg = p[:, 1:].argmax(1)
+    mx = p[:, 1:].max(1)
+    for a, b in segs:
+        cuts = [a]
+        for i in range(a + 1, b):
+            if arg[i] != arg[i - 1] and mx[i] > 0.5 and mx[i - 1] > 0.5:
+                cuts.append(i)
+        cuts.append(b)
+        out.extend(zip(cuts[:-1], cuts[1:]))
+    return out
+
+
 def band_sets(p):
     """{цагирагийн тоо: [(төв, 12 өнгөний магадлал)]} 3, 4, 5 тоогоор боломжтой хуваалтууд."""
     fg = 1 - p[:, 0]
     out = {}
-    for thr in (0.5, 0.35, 0.65, 0.8, 0.2):
+    for thr, split in [(t, sp) for t in (0.5, 0.35, 0.65, 0.8, 0.2) for sp in (False, True)]:
         segs = _segments(fg, thr)
+        if split:
+            segs = _split_runs(segs, p)
         n = len(segs)
         for c in (3, 4, 5):
             if c in out:
@@ -192,6 +209,7 @@ def read(crop_bgr, views=3):
         details.append(detail)
     if not details:
         return None
+    total = total * np.where(np.array(VALUE_LIST) >= 1e7, 0.15, 1.0)   # 10MΩ-оос дээш утга маш ховор
     best = int(total.argmax())
     top = (-1, None)
     for detail in details:

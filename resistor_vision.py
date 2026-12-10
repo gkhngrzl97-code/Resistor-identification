@@ -57,6 +57,9 @@ def detect(img):
         padded = cv2.morphologyEx(padded, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
         fg = padded[k:-k, k:-k]
 
+    # Биеийн дотор үлдсэн цоорхойг (цагаан/бөгс өнгөтэй цагираг) бүрэн дүүргэнэ
+    cs, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cv2.drawContours(fg, cs, -1, 1, -1)
     n, lbl, stats, _ = cv2.connectedComponentsWithStats(fg)
     found = []
     for i in range(1, n):
