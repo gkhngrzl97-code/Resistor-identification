@@ -45,11 +45,11 @@ def detect(img):
     fg = ((cv2.GaussianBlur(-d[..., 0], (5, 5), 0) > 22) |
           (cv2.GaussianBlur(chroma, (5, 5), 0) > 13)).astype(np.uint8)
     # Мод, даавуу зэрэг ЗУРАГТАЙ дэвсгэр: гэрэлтүүлгийн ялгаа биш, зөвхөн өнгөний (chroma) ялгаагаар ялгана
-    med = np.median(lab.reshape(-1, 3), 0)
-    if float(np.median(np.abs(lab[..., 0] - med[0]))) * 100 / 100 > 5:      # дэвсгэр жигд биш
+    if float(np.median(np.abs(d[..., 0]))) > 2.5:                    # дэвсгэр жигд биш (мод, даавуу)
+        med = np.median(lab.reshape(-1, 3), 0)
         dm = lab - med
         cm = np.hypot(dm[..., 1], dm[..., 2])
-        fg = (cv2.GaussianBlur(cm, (5, 5), 0) > 22).astype(np.uint8)
+        fg = ((cv2.GaussianBlur(cm, (5, 5), 0) > 22) | (cv2.GaussianBlur(-dm[..., 0], (5, 5), 0) > 45)).astype(np.uint8)
     # Цагаан цагираг цаастай нийлж биеийг таслахаас сэргийлж цоорхойг нөхнө
     gap = max(5, int(0.014 * max(h, w))) | 1
     fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (gap, gap)))

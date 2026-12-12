@@ -184,8 +184,16 @@ def value_scores_from(p):
             if n >= 4:      # хүлцлийн цагираг утгад нөлөөлдөггүй, бүдэг байдаг тул доод хязгаар тавина
                 picked[:, -1] = np.where(GOLD_LAST[n], np.maximum(picked[:, -1], np.log(0.08)), picked[:, -1])
             tot = np.exp(picked.sum(1) - PEN[n]) * FAMILY_PRIOR[n]
+            if n >= 4:      # хүлцлийн цагираг бусдаас илүү зайтай байдаг: түүнийг төгсгөл болгож унших нь илүү магадлалтай
+                ctr = [b[0] for b in bands]
+                ctr = [-c for c in ctr[::-1]] if flipped else ctr
+                gaps = [ctr[j + 1] - ctr[j] for j in range(n - 1)]
+                ref = max(1.0, float(np.median(gaps[:-1])))
+                tot = tot * float(np.clip(max(gaps[-1], 0.5) / ref, 0.5, 2.0)) ** 2
             per_value += np.bincount(VIDX[n], weights=tot, minlength=len(VALUE_LIST))
             detail.append((n, flipped, tot))
+    vl = np.array(VALUE_LIST)
+    per_value = per_value * np.where(vl >= 1e7, 0.15, 1.0)   # 1MΩ-оос дээш утга лабд ховор
     return per_value, detail
 
 
@@ -209,7 +217,8 @@ def read(crop_bgr, views=3):
         details.append(detail)
     if not details:
         return None
-    total = total * np.where(np.array(VALUE_LIST) >= 1e7, 0.15, 1.0)   # 10MΩ-оос дээш утга маш ховор
+    vl = np.array(VALUE_LIST)
+    total = total * np.where(vl >= 1e7, 0.5, 1.0)
     best = int(total.argmax())
     top = (-1, None)
     for detail in details:
