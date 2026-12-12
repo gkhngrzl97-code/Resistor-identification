@@ -35,12 +35,13 @@ function call(type, buf, w, h) {
   });
 }
 
-function grab(source, sw, sh, maxSide) {
-  const k = Math.min(1, maxSide / Math.max(sw, sh));
+function grab(source, sw, sh, maxSide, roi) {
+  const [rx, ry, rw, rh] = roi || [0, 0, sw, sh];
+  const k = Math.min(1, maxSide / Math.max(rw, rh));
   const c = document.createElement("canvas");
-  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.width = Math.round(rw * k); c.height = Math.round(rh * k);
   const g = c.getContext("2d", {willReadFrequently: true});
-  g.drawImage(source, 0, 0, sw, sh, 0, 0, c.width, c.height);
+  g.drawImage(source, rx, ry, rw, rh, 0, 0, c.width, c.height);
   return {canvas: c, buf: new Uint8Array(g.getImageData(0, 0, c.width, c.height).data), w: c.width, h: c.height};
 }
 
@@ -154,14 +155,15 @@ $("dlAll").onclick = () => photo && download("resistor_all.csv", csvBlob([["No",
   ...photo.items.map(i => [i.no, i.name, i.colors.join(" - "), i.tol, i.bands || "", i.conf, i.note])]));
 
 /* ---------- Камер ---------- */
-let stream = null, votes = [], current = null;
+let stream = null, roi = null, votes = [], current = null;
 $("camBtn").onclick = () => stream ? stopCamera() : startCamera();
 
 async function startCamera() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1280}, height: {ideal: 720}, facingMode: {ideal: "environment"}}});
+    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1920}, height: {ideal: 1080}, facingMode: {ideal: "environment"}}});
   } catch (e) { $("live").textContent = "Камер нээгдсэнгүй: " + e.message; return; }
   const mine = stream;
+  try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{focusMode: "continuous"}]}); } catch {}
   $("video").srcObject = stream; await $("video").play();
   $("camEmpty").hidden = true; $("camBtn").firstChild.textContent = "Камер хаах";
   $("live").textContent = "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь";
@@ -170,8 +172,11 @@ async function startCamera() {
   while (stream === mine) {
     const v = $("video");
     if (v.videoWidth) {
-      const g = grab(v, v.videoWidth, v.videoHeight, 960);
-      try { onFrame(JSON.parse(await call("frame", g.buf, g.w, g.h)), g.w, v); }
+      const vw = v.videoWidth, vh = v.videoHeight;
+      const z = parseFloat($("zoom").value) || 1, f = 0.7 / z;
+      roi = [vw * (1 - f) / 2, vh * (1 - f) / 2, vw * f, vh * f];      // голын 70% -ийг бүтэн нягтралаар уншина (жижиг резистор ч харагдана)
+      const g = grab(v, vw, vh, 1000, roi);
+      try { onFrame(JSON.parse(await call("frame", g.buf, g.w, g.h)), g.w, v, roi); }
       catch (e) { $("live").textContent = "Алдаа: " + e.message; await sleep(1000); }
     }
     await sleep(20);
@@ -187,7 +192,7 @@ function stopCamera() {
   const o = $("ov"); o.getContext("2d").clearRect(0, 0, o.width, o.height);
 }
 
-function onFrame(it, fw, video) {
+function onFrame(it, fw, video, roi) {
   votes.push(it && it.ok ? it.name : null);
   votes = votes.slice(-10);
   const count = {};
@@ -201,12 +206,12 @@ function onFrame(it, fw, video) {
   o.width = cw; o.height = ch;
   const g = o.getContext("2d");
   g.clearRect(0, 0, cw, ch);
-  const gw = cw * 0.34, gh = gw / 3.2;
+  const zf = 0.7 / (parseFloat($("zoom").value) || 1), gw = cw * zf * 0.42, gh = gw / 3.2;
   g.setLineDash([10, 8]); g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 2;
   g.strokeRect((cw - gw) / 2, (ch - gh) / 2, gw, gh); g.setLineDash([]);
   if (!it) return;
-  const s = Math.max(cw / video.videoWidth, ch / video.videoHeight), k = video.videoWidth / fw * s;
-  const ox = (cw - video.videoWidth * s) / 2, oy = (ch - video.videoHeight * s) / 2;
+  const s = Math.max(cw / video.videoWidth, ch / video.videoHeight), k = roi[2] / fw * s;
+  const ox = (cw - video.videoWidth * s) / 2 + roi[0] * s, oy = (ch - video.videoHeight * s) / 2 + roi[1] * s;
   g.strokeStyle = current ? "#4cf0a4" : "#ffc247"; g.lineWidth = 4; g.lineJoin = "round";
   g.beginPath();
   it.box.forEach(([x, y], i) => i ? g.lineTo(x * k + ox, y * k + oy) : g.moveTo(x * k + ox, y * k + oy));

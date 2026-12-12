@@ -79,7 +79,7 @@ def detect(img):
         c = max(cnts, key=cv2.contourArea)
         (cx, cy), (rw, rh), ang = cv2.minAreaRect(c)
         long_, short_ = max(rw, rh), min(rw, rh)
-        if short_ < 8 or long_ / short_ < 1.4:
+        if short_ < 8 or long_ / short_ < 1.4 or long_ / short_ > 5:   # >5: текст, шугам, утас
             continue
         ok = long_ / short_ < 5 and cv2.contourArea(c) / (rw * rh) > 0.6
         rect = (((cx + x - 2) / s, (cy + y - 2) / s), (rw / s, rh / s), ang)
@@ -271,7 +271,7 @@ def locate(frame, prev=None):
     rects = []
     for fx in (-0.08, 0.0, 0.08):
         for fy in (-0.06, 0.0, 0.06):
-            for f in (0.17, 0.23, 0.30):
+            for f in (0.12, 0.15, 0.20, 0.26, 0.33, 0.42):
                 L = f * M
                 for ang in range(0, 180, 8):
                     rects.append(((W / 2 + fx * W, H / 2 + fy * H), (L, L / 3.2), ang))

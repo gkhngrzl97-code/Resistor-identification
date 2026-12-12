@@ -94,3 +94,5 @@ footer{text-align:center;color:var(--mute);padding:30px 20px 50px;font-size:.9re
 
 @media (max-width:860px){.nav nav{display:none}.nav{justify-content:space-between}.hero{grid-template-columns:1fr;min-height:0}.hero-art{order:-1;max-width:380px;margin:auto}.calc{grid-template-columns:1fr}.row{grid-template-columns:1fr}.block{padding:18px;border-radius:22px}}
 @media (max-width:520px){.pill.ghost[data-go]{display:none}}
+
+.zoomsel{display:inline-flex;align-items:center;gap:8px;color:#d9d0f5;font-size:.9rem}.zoomsel select{background:#2a1f55;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:8px 10px;font:inherit}
