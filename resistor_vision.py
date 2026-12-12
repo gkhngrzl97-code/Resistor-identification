@@ -9,7 +9,7 @@ import neural
 from resistor_codes import format_ohm
 
 MIN_BODY_PX = 60          # биеийн урт үүнээс бага бол цагираг ялгагдахгүй
-MIN_CONFIDENCE = 0.5      # үүнээс бага итгэлцэлтэй бол Unknown
+MIN_CONFIDENCE = 0.4      # үүнээс бага итгэлцэлтэй бол Unknown
 MIN_STRUCTURE = 0.25      # камер: энэ оноогоос бага бол "эсэргүүцэл алга"
 
 
@@ -335,7 +335,7 @@ def read_crop(crop, views=3):
     result.update(confidence=confidence, bands=bands)
     if flipped:
         result["crop"] = cv2.rotate(crop, cv2.ROTATE_180)   # хүлцэл баруун талд харагдана
-    if confidence >= MIN_CONFIDENCE:
+    if confidence >= (MIN_CONFIDENCE if views > 1 else 0.5):   # камер: хатуу, зураг: зөөлөн
         result.update(status="ok", value=value, colors=colors, tol=neural.tolerance_text(colors))
     elif confidence >= 0.2:
         result["note"] = f"эргэлзээтэй, магадгүй {format_ohm(value)} ({confidence:.0%})"
