@@ -19,7 +19,11 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
 
 def read_photo(path):
     """Утасны эргэлт, кирилл нэртэй хавтсыг зөв уншина."""
-    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    im = ImageOps.exif_transpose(Image.open(path))
+    if im.mode in ("RGBA", "LA", "P"):                  # ил тод PNG -> цагаан дэвсгэр
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 255)); bg.alpha_composite(im); im = bg
+    im = im.convert("RGB")
     img = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
     s = 2400 / max(img.shape[:2])
     return cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else img

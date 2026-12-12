@@ -13,6 +13,10 @@ TRACKER = Tracker()
 
 def _bgr(buf, w, h):
     rgba = np.frombuffer(buf.to_py(), np.uint8).reshape(h, w, 4)
+    a = rgba[..., 3:4].astype(np.float32) / 255          # downloaded PNG: ил тод хэсгийг цагаан дэвсгэр дээр тавина
+    if a.min() < 1:
+        rgba = (rgba[..., :3] * a + 255 * (1 - a)).astype(np.uint8)
+        return cv2.cvtColor(rgba, cv2.COLOR_RGB2BGR)
     return cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
 
 
