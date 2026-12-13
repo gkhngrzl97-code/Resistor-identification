@@ -14,16 +14,23 @@ E24 = E12 + [11, 13, 16, 20, 24, 30, 36, 43, 51, 62, 75, 91]
 E96 = sorted({int(round(10 ** (i / 96 + 2))) for i in range(96)})
 W_IN, H_IN = 256, 48
 FAMILY_PRIOR = {3: 0.12, 4: 0.55, 5: 0.33}
-_W = None
+_CACHE = {}
+_MODE = "photo"
+
+
+def use(mode):
+    """'photo' — зураг оруулах (нарийн), 'cam' — вэб камер (бүдэг, бага нягтрал)."""
+    global _MODE
+    _MODE = mode
 
 
 def _weights():
-    global _W
-    if _W is None:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resistor_net.npz")
+    if _MODE not in _CACHE:
+        name = "resistor_cam.npz" if _MODE == "cam" else "resistor_net.npz"
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
         with np.load(path) as z:
-            _W = {k: z[k].astype(np.float32) for k in z.files}
-    return _W
+            _CACHE[_MODE] = {k: z[k].astype(np.float32) for k in z.files}
+    return _CACHE[_MODE]
 
 
 def _conv2d(x, w, b):

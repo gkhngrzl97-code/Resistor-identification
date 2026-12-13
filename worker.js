@@ -1,6 +1,6 @@
 // Python (Pyodide)-г тусдаа урсгалд ажиллуулна: таних явцад хуудас гацахгүй.
 importScripts("https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js");
-const FILES = ["resistor_codes.py", "neural.py", "resistor_vision.py", "web.py", "resistor_net.npz"];
+const FILES = ["resistor_codes.py", "neural.py", "resistor_vision.py", "web.py", "resistor_net.npz", "resistor_cam.npz"];
 let web = null;
 
 (async () => {

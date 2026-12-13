@@ -198,7 +198,7 @@ function onFrame(it, fw, video, roi) {
   const count = {};
   votes.filter(Boolean).forEach(x => count[x] = (count[x] || 0) + 1);
   const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
-  current = first && first[1] >= 3 && (!second || first[1] >= 3 * second[1]) ? first[0] : null;
+  current = first && first[1] >= 4 && (!second || first[1] >= 3 * second[1]) ? first[0] : null;
   $("live").textContent = !it ? "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь"
     : current ? `${current}  ${it.tol || ""}` : "? Хөдөлгөөнгүй барь, бүх цагирагийг харуул";
   $("keep").hidden = !current;

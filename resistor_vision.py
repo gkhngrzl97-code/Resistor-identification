@@ -311,6 +311,7 @@ class Tracker:
         self.rect = None
 
     def update(self, frame):
+        neural.use("cam")
         rect, score = locate(frame, self.rect)
         self.rect = rect
         if rect is None:
@@ -351,6 +352,7 @@ def short(v):
 
 def analyse(img):
     """Бүтэн зураг -> эсэргүүцэл бүрийн үр дүн (rect, box, утга, итгэлцэл...)."""
+    neural.use("photo")
     items = detect(img)
     results = []
     for item in items:
