@@ -160,10 +160,13 @@ $("camBtn").onclick = () => stream ? stopCamera() : startCamera();
 
 async function startCamera() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1920}, height: {ideal: 1080}, facingMode: {ideal: "environment"}}});
+    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 2560}, height: {ideal: 1440}, frameRate: {ideal: 30}, facingMode: {ideal: "environment"}}});
   } catch (e) { $("live").textContent = "Камер нээгдсэнгүй: " + e.message; return; }
   const mine = stream;
-  try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{focusMode: "continuous"}]}); } catch {}
+  const trk = stream.getVideoTracks()[0];
+  for (const c of [{focusMode: "continuous"}, {exposureMode: "continuous"}, {whiteBalanceMode: "continuous"}]) {
+    try { await trk.applyConstraints({advanced: [c]}); } catch {}       // боломжтой бол авто фокус, гэрэл, цагаан тэнцвэр
+  }
   $("video").srcObject = stream; await $("video").play();
   $("camEmpty").hidden = true; $("camBtn").firstChild.textContent = "Камер хаах";
   $("live").textContent = "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь";
@@ -193,8 +196,8 @@ function stopCamera() {
 }
 
 function onFrame(it, fw, video, roi) {
-  votes.push(it && it.ok ? it.name : null);
-  votes = votes.slice(-8);
+  const blurry = it && it.ok && (it.sharp ?? 1) < 0.55;     // хөдөлгөөнөөс бүдгэрсэн кадрыг саналд оруулахгүй
+  if (!blurry) { votes.push(it && it.ok ? it.name : null); votes = votes.slice(-8); }
   const count = {};
   votes.filter(Boolean).forEach(x => count[x] = (count[x] || 0) + 1);
   const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
@@ -203,7 +206,7 @@ function onFrame(it, fw, video, roi) {
   else if (current && it && performance.now() - lastSeen < 1500) { /* хөдөлж байхад хоромхон алдагдвал өмнөх утгыг хадгална */ }
   else current = null;
   $("live").textContent = !it ? "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь"
-    : current ? `${current}  ${it.tol || ""}` : `? ${it.ok ? it.name : (it.note || "уншиж байна")} (${Math.round((it.conf || 0) * 100)}%) — хөдөлгөөнгүй барь, бүх цагирагийг харуул`;
+    : current ? `${current}  ${it.tol || ""}` : `? ${it.ok ? it.name : (it.note || "уншиж байна")} (${Math.round((it.conf || 0) * 100)}%) — ${blurry ? "бүдгэрсэн, хөдөлгөөнгүй барь" : "хөдөлгөөнгүй барь, бүх цагирагийг харуул"}`;
   $("keep").hidden = !current;
   const o = $("ov"), cw = o.clientWidth, ch = o.clientHeight;
   o.width = cw; o.height = ch;

@@ -30,7 +30,7 @@ def _item(r):
     ok = r["status"] == "ok"
     return {"no": r.get("no", 1), "ok": ok, "name": format_ohm(r["value"]) if ok else "Unknown",
             "value": r["value"], "colors": r["colors"], "tol": r["tol"], "bands": r["bands"],
-            "note": r["note"], "conf": round(r["confidence"], 2), "box": r["box"], "crop": _url(r["crop"], 260)}
+            "note": r["note"], "conf": round(r["confidence"], 2), "sharp": round(r.get("sharp", 1.0), 2), "box": r["box"], "crop": _url(r["crop"], 260)}
 
 
 def photo(buf, w, h):

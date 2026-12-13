@@ -309,6 +309,7 @@ class Tracker:
 
     def __init__(self):
         self.rect = None
+        self.sharp = []
 
     def update(self, frame):
         neural.use("cam")
@@ -318,6 +319,11 @@ class Tracker:
             return None
         result = _result(frame, rect, views=1)
         result["structure"] = score
+        g = cv2.cvtColor(result["crop"], cv2.COLOR_BGR2GRAY)
+        g = cv2.resize(g, (200, max(8, g.shape[0] * 200 // max(1, g.shape[1]))), interpolation=cv2.INTER_AREA)
+        sv = float(cv2.Laplacian(g, cv2.CV_32F).var())
+        self.sharp = (self.sharp + [sv])[-20:]
+        result["sharp"] = min(1.0, sv / max(self.sharp)) if max(self.sharp) > 0 else 1.0   # 1 = сүүлийн кадруудаас хамгийн тод
         return result
 
 
