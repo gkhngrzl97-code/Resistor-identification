@@ -263,25 +263,25 @@ def locate(frame, prev=None):
         if w < h:
             w, h, a = h, w, a + 90
         ux, uy = np.cos(np.radians(a)), np.sin(np.radians(a))
-        for da in (-10, -5, 0, 5, 10):
-            for sc in (0.88, 1.0, 1.12):
-                for dx in (-0.08, 0, 0.08):
-                    for dy in (-0.2, 0, 0.2):
+        for da in (-14, -7, 0, 7, 14):
+            for sc in (0.85, 1.0, 1.15):
+                for dx in (-0.3, -0.15, 0, 0.15, 0.3):
+                    for dy in (-0.6, -0.3, 0, 0.3, 0.6):
                         ox, oy = dx * w * ux - dy * h * uy, dx * w * uy + dy * h * ux
                         rects.append(((cx + ox, cy + oy), (w * sc, h * sc), a + da))
-        best, score = _best(frame, rects, small, k, shortlist=3)
+        best, score = _best(frame, rects, small, k, shortlist=5)
         if score >= MIN_STRUCTURE:
             return best, score
     # Камерын голд хүрээ харагдана: эсэргүүцлийн бүтэн биеийг түүн рүү ойролцоо тааруулахад хангалттай.
     # Төв, хэмжээ, эргэлтийг хүрээний орчинд хайна.
     rects = []
-    for fx in (-0.08, 0.0, 0.08):
-        for fy in (-0.06, 0.0, 0.06):
-            for f in (0.12, 0.15, 0.20, 0.26, 0.33, 0.42):
+    for fx in (-0.24, -0.16, -0.08, 0.0, 0.08, 0.16, 0.24):
+        for fy in (-0.15, -0.075, 0.0, 0.075, 0.15):
+            for f in (0.12, 0.17, 0.24, 0.33):
                 L = f * M
-                for ang in range(0, 180, 8):
+                for ang in range(0, 180, 12):
                     rects.append(((W / 2 + fx * W, H / 2 + fy * H), (L, L / 3.2), ang))
-    best, best_score = _best(frame, rects, small, k, shortlist=10)
+    best, best_score = _best(frame, rects, small, k, shortlist=16)
     if best is not None and best_score >= 0.15:
         fine, fs = _best(frame, _variants(best), small, k, shortlist=5)
         if fine is not None and fs > best_score:

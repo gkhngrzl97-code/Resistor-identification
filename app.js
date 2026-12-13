@@ -155,7 +155,7 @@ $("dlAll").onclick = () => photo && download("resistor_all.csv", csvBlob([["No",
   ...photo.items.map(i => [i.no, i.name, i.colors.join(" - "), i.tol, i.bands || "", i.conf, i.note])]));
 
 /* ---------- Камер ---------- */
-let stream = null, roi = null, votes = [], current = null;
+let stream = null, roi = null, votes = [], current = null, lastSeen = 0;
 $("camBtn").onclick = () => stream ? stopCamera() : startCamera();
 
 async function startCamera() {
@@ -194,11 +194,14 @@ function stopCamera() {
 
 function onFrame(it, fw, video, roi) {
   votes.push(it && it.ok ? it.name : null);
-  votes = votes.slice(-10);
+  votes = votes.slice(-8);
   const count = {};
   votes.filter(Boolean).forEach(x => count[x] = (count[x] || 0) + 1);
   const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
-  current = first && first[1] >= 4 && (!second || first[1] >= 3 * second[1]) ? first[0] : null;
+  const cand = first && first[1] >= 3 && (!second || first[1] >= 2 * second[1]) ? first[0] : null;
+  if (cand) { current = cand; lastSeen = performance.now(); }
+  else if (current && it && performance.now() - lastSeen < 1500) { /* хөдөлж байхад хоромхон алдагдвал өмнөх утгыг хадгална */ }
+  else current = null;
   $("live").textContent = !it ? "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь"
     : current ? `${current}  ${it.tol || ""}` : `? ${it.ok ? it.name : (it.note || "уншиж байна")} (${Math.round((it.conf || 0) * 100)}%) — хөдөлгөөнгүй барь, бүх цагирагийг харуул`;
   $("keep").hidden = !current;
