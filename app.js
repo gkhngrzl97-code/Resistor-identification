@@ -200,7 +200,7 @@ function onFrame(it, fw, video, roi) {
   const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
   current = first && first[1] >= 4 && (!second || first[1] >= 3 * second[1]) ? first[0] : null;
   $("live").textContent = !it ? "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь"
-    : current ? `${current}  ${it.tol || ""}` : "? Хөдөлгөөнгүй барь, бүх цагирагийг харуул";
+    : current ? `${current}  ${it.tol || ""}` : `? ${it.ok ? it.name : (it.note || "уншиж байна")} (${Math.round((it.conf || 0) * 100)}%) — хөдөлгөөнгүй барь, бүх цагирагийг харуул`;
   $("keep").hidden = !current;
   const o = $("ov"), cw = o.clientWidth, ch = o.clientHeight;
   o.width = cw; o.height = ch;

@@ -28,6 +28,8 @@ def _weights():
     if _MODE not in _CACHE:
         name = "resistor_cam.npz" if _MODE == "cam" else "resistor_net.npz"
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+        if not os.path.exists(path):
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resistor_net.npz")
         with np.load(path) as z:
             _CACHE[_MODE] = {k: z[k].astype(np.float32) for k in z.files}
     return _CACHE[_MODE]
