@@ -157,19 +157,27 @@ $("dlAll").onclick = () => photo && download("resistor_all.csv", csvBlob([["No",
 /* ---------- Камер ---------- */
 let stream = null, roi = null, votes = [], current = null, lastSeen = 0;
 $("camBtn").onclick = () => stream ? stopCamera() : startCamera();
+$("camSel").onchange = async () => { if (stream) { stopCamera(); await startCamera(); } };
 
 async function startCamera() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 2560}, height: {ideal: 1440}, frameRate: {ideal: 30}, facingMode: {ideal: "environment"}}});
+    const dev = $("camSel").value;
+    stream = await navigator.mediaDevices.getUserMedia({video: {...(dev ? {deviceId: {exact: dev}} : {}), width: {ideal: 2560}, height: {ideal: 1440}, frameRate: {ideal: 30}, facingMode: {ideal: "environment"}}});
   } catch (e) { $("live").textContent = "Камер нээгдсэнгүй: " + e.message; return; }
   const mine = stream;
   const trk = stream.getVideoTracks()[0];
   for (const c of [{focusMode: "continuous"}, {exposureMode: "continuous"}, {whiteBalanceMode: "continuous"}]) {
     try { await trk.applyConstraints({advanced: [c]}); } catch {}       // боломжтой бол авто фокус, гэрэл, цагаан тэнцвэр
   }
+  try {                                                  // боломжит камерын жагсаалт (гадны вэб камер, утсыг камер болгосон гэх мэт)
+    const sel = $("camSel"), cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    if (sel.options.length <= 1) cams.forEach((d, i) => sel.add(new Option(d.label || "Камер " + (i + 1), d.deviceId)));
+  } catch {}
+  let focusNote = "";
+  try { const cap = trk.getCapabilities ? trk.getCapabilities() : {}; if (!cap.focusMode && !cap.focusDistance) focusNote = " · Энэ камер автомат фокусгүй: резисторыг 25–40 см-ээс барь, эсвэл утсаараа нээ"; } catch {}
   $("video").srcObject = stream; await $("video").play();
   $("camEmpty").hidden = true; $("camBtn").firstChild.textContent = "Камер хаах";
-  $("live").textContent = "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь";
+  $("live").textContent = "Эсэргүүцлийн бүтэн биеийг голын тасархай хүрээний орчимд барь" + focusNote;
   votes = []; current = null;
   await call("reset");
   while (stream === mine) {
