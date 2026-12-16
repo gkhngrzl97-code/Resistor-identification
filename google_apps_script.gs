@@ -8,7 +8,16 @@ function clean(v) {                       // "=" эсвэл "+" гэж эхэл�
   return /^[=+\-@]/.test(v) ? "'" + v : v;
 }
 
+function doGet() {                        // хаягийг хөтөч дээр нээхэд ажиллаж байгааг харуулна
+  return ContentService.createTextOutput("ResistorLens бүртгэл ажиллаж байна");
+}
+
+function testPost() {                     // гараар туршихад: функцийн сонголтоос testPost-ыг сонгоод Run дарна
+  doPost({postData: {contents: JSON.stringify({dev: "test", rows: [{src: "туршилт", name: "4.7kΩ", colors: "Шар - Ягаан - Улаан - Алт", tol: "±5%", bands: 4, conf: 95}]})}});
+}
+
 function doPost(e) {
+  if (!e || !e.postData) return ContentService.createTextOutput("no data");
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
