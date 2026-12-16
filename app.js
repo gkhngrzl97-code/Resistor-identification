@@ -84,6 +84,7 @@ async function handleFile(file) {
     photo = {items: out.items, groups: out.groups, base: g.canvas, sel: undefined};
     renderPhoto();
     record(Object.fromEntries(out.groups.map(x => [x.name, x.count])));
+    report("зураг", out.items);
   } catch (err) {
     $("status").textContent = "Зургийг уншиж чадсангүй. JPG эсвэл PNG зураг оруулна уу: " + err.message;
   }
@@ -151,6 +152,15 @@ function download(name, blob) {
 }
 const csvBlob = rows => new Blob(["﻿" + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")], {type: "text/csv"});
 const colorsMn = cs => cs.map(c => MN[c] || c).join(" - ");
+
+/* ---------- Google Sheet руу бүртгэх (config.js-д SHEET_URL тавьсан үед л) ---------- */
+const devId = (() => { try { let d = localStorage.getItem("resistorDev"); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem("resistorDev", d); } return d; } catch { return "-"; } })();
+function report(src, items) {
+  if (!window.SHEET_URL || !items.length) return;
+  const rows = items.map(i => ({src, name: itemName(i), colors: colorsMn(i.colors || []), tol: i.tol || "", bands: i.bands || "", conf: Math.round((i.conf || 0) * 100)}));
+  try { fetch(window.SHEET_URL, {method: "POST", mode: "no-cors", keepalive: true, headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({dev: devId, rows})}).catch(() => {}); } catch {}
+}
+if (window.SHEET_URL) { const f = document.querySelector("footer"); f.textContent = "Таны зураг төхөөрөмжөөс гадагш гарахгүй, бүх тооцоог вэб хөтөч дээр гүйцэтгэнэ. Харин таньсан резисторын утгын мэдээлэл (зураггүй, нэргүй) бүртгэлийн зорилгоор цуглуулагдана."; }
 const itemName = i => i.ok ? i.name : "Тодорхойгүй";
 function photoSheets() {
   return [
@@ -166,7 +176,7 @@ $("dlSum").onclick = () => photo && download("resistor_summary.csv", csvBlob(pho
 $("dlAll").onclick = () => photo && download("resistor_all.csv", csvBlob(photoSheets()[1].rows));
 
 /* ---------- Камер ---------- */
-let stream = null, roi = null, votes = [], current = null, lastSeen = 0;
+let stream = null, roi = null, votes = [], current = null, lastSeen = 0, bestItem = null;
 $("camBtn").onclick = () => stream ? stopCamera() : startCamera();
 $("camSel").onchange = async () => { if (stream) { stopCamera(); await startCamera(); } };
 
@@ -221,7 +231,7 @@ function onFrame(it, fw, video, roi) {
   votes.filter(Boolean).forEach(x => count[x] = (count[x] || 0) + 1);
   const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
   const cand = first && first[1] >= 3 && (!second || first[1] >= 2 * second[1]) ? first[0] : null;
-  if (cand) { current = cand; lastSeen = performance.now(); }
+  if (cand) { current = cand; lastSeen = performance.now(); if (it && it.ok && it.name === cand) bestItem = it; }
   else if (current && it && performance.now() - lastSeen < 1500) { /* хөдөлж байхад хоромхон алдагдвал өмнөх утгыг хадгална */ }
   else current = null;
   $("live").textContent = !it ? "Резисторын бүтэн биеийг голын тасархай хүрээний орчимд барина уу"
@@ -242,7 +252,7 @@ function onFrame(it, fw, video, roi) {
   it.box.forEach(([x, y], i) => i ? g.lineTo(x * k + ox, y * k + oy) : g.moveTo(x * k + ox, y * k + oy));
   g.closePath(); g.stroke();
 }
-$("keep").onclick = () => current && record({[current]: 1});
+$("keep").onclick = () => { if (!current) return; record({[current]: 1}); report("камер", [bestItem && bestItem.name === current ? bestItem : {ok: true, name: current, colors: []}]); };
 
 /* ---------- Бүртгэл ---------- */
 const loadLog = () => { try { return JSON.parse(localStorage.getItem("resistorLog")) || {}; } catch { return {}; } };
