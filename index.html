@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ResistorLens · Эсэргүүцэл таних</title>
+<title>ResistorLens · Резисторын өнгөт код таних</title>
 <meta name="theme-color" content="#1a0838">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -20,10 +20,10 @@
 <main id="top">
 <section class="hero">
   <div class="hero-text">
-    <h1>Эсэргүүцлээ харуул.<br>Утгыг нь бид хэлье.</h1>
-    <p>Олон эсэргүүцэл тарсан зураг, эсвэл гартаа барьсан нэг эсэргүүцлийг камерт үзүүлээд 3, 4, 5 цагирагийн утгыг шууд ол. Ижил утгыг тоолж, хаана байгааг нь зураг дээр тэмдэглэнэ.</p>
+    <h1>Резисторыг харуул.<br>Утгыг нь бид хэлнэ.</h1>
+    <p>Олон резистор тарсан зураг оруулах, эсвэл гартаа барьсан нэг резисторыг камерт харуулахад 3, 4, 5 цагирагтай резисторын эсэргүүцлийг шууд тодорхойлно. Ижил утгатай резисторыг тоолж, байрлалыг нь зураг дээр тэмдэглэнэ.</p>
     <a class="pill mint big" href="#scan" data-go="photo">Эхлэх<span class="go">↗</span></a>
-    <p id="status" class="status">Ачаалж байна… эхний удаад нэг, хоёр минут болно.</p>
+    <p id="status" class="status">Ачаалж байна… Анх удаа нээхэд 1–2 минут шаардагдана.</p>
   </div>
   <div class="hero-art" aria-hidden="true">
     <svg viewBox="0 0 520 440">
@@ -55,18 +55,19 @@
   <div id="tab-photo">
     <label id="drop" class="drop off">
       <input type="file" id="file" accept="image/*">
-      <b>Зургаа энд чирж тавь</b>
-      <span>эсвэл дарж сонго. Цагаан цаасан дээр тарсан олон эсэргүүцэл, тус бүр нь тусдаа.</span>
+      <b>Зургаа энд чирж оруулна уу</b>
+      <span>эсвэл дарж сонгоно уу. Цагаан цаасан дээр тус тусдаа тарсан олон резистор байж болно.</span>
     </label>
     <div id="busy" class="busy" hidden><i></i>Шинжилж байна…</div>
     <div id="result" hidden>
       <h3 id="total"></h3>
       <div class="stage"><canvas id="view"></canvas></div>
-      <p class="hint">Доорх картыг дарвал тэр утгатай эсэргүүцлүүд зураг дээр тодорно.</p>
+      <p class="hint">Доорх картыг дарахад тухайн утгатай резисторууд зураг дээр тодорно.</p>
       <div class="actions">
-        <button class="pill ghost" id="dlPng">Тэмдэглэсэн зураг</button>
-        <button class="pill ghost" id="dlSum">Нэгтгэл CSV</button>
-        <button class="pill ghost" id="dlAll">Бүгд CSV</button>
+        <button class="pill mint" id="dlXls">Excel татах</button>
+        <button class="pill ghost" id="dlPng">Тэмдэглэсэн зураг татах</button>
+        <button class="pill ghost adminonly" id="dlSum">Нэгтгэл CSV</button>
+        <button class="pill ghost adminonly" id="dlAll">Бүгд CSV</button>
       </div>
       <div id="groups" class="groups"></div>
       <div id="unk"></div>
@@ -74,7 +75,7 @@
   </div>
 
   <div id="tab-cam" hidden>
-    <div class="camwrap"><video id="video" playsinline muted></video><canvas id="ov"></canvas><div id="camEmpty">Камер унтраастай</div></div>
+    <div class="camwrap"><video id="video" playsinline muted></video><canvas id="ov"></canvas><div id="camEmpty">Камер унтарсан байна</div></div>
     <div id="live" class="live"></div>
     <div class="actions">
       <button class="pill mint" id="camBtn" disabled>Камер асаах<span class="go">↗</span></button>
@@ -84,12 +85,12 @@
         <select id="zoom"><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
       <button class="pill ghost" id="keep" hidden>Бүртгэлд нэмэх</button>
     </div>
-    <p class="hint">Эсэргүүцлийн <b>бүтэн биеийг</b> камерт үзүүл. Хаана байсан ч, хэрхэн эргүүлсэн ч олно. Хуруугаараа цагирагийг бүү халхал, хөдөлгөөнгүй барь.<br><b>Фокус:</b> зөөврийн компьютерын камер хэт ойр байвал бүдгэрдэг. Резисторыг <b>20–30 см</b> зайд барьж, жижиг бол «Томруулалт»-ыг 2× эсвэл 3× болго. Гэрэл тод байвал сайн таниулна.</p>
+    <p class="hint">Резисторын <b>бүтэн биеийг</b> камерт харуулна уу. Хаана байрласан, ямар чиглэлд эргэсэн ч олно. Хуруугаараа цагирагийг халхлахгүй, хөдөлгөөнгүй барина уу.<br><b>Фокус:</b> зөөврийн компьютерын камер ойрхон зайд бүдгэрдэг. Резисторыг <b>25–40 см</b> зайнаас барьж, жижиг бол «Томруулалт»-ыг 2× эсвэл 3× болгоно уу. Гэрэл сайтай үед илүү нарийвчлалтай таньдаг.</p>
   </div>
 </section>
 
 <section id="calc" class="block">
-  <h2>Өнгөний кодын калькулятор</h2>
+  <h2>Өнгөт кодын калькулятор</h2>
   <div class="calc">
     <div class="calc-main">
       <div class="seg" id="nSel"><button data-n="3">3</button><button data-n="4" class="on">4</button><button data-n="5">5</button><button data-n="6">6</button><span>цагираг</span></div>
@@ -97,13 +98,13 @@
       <div id="rows" class="rows"></div>
     </div>
     <div class="calc-out">
-      <small>Эсэргүүцэл</small>
+      <small>Эсэргүүцлийн утга</small>
       <div id="cVal" class="cval">—</div>
       <div id="cTol" class="ctol"></div>
       <div id="cRange" class="crange"></div>
       <hr>
-      <label class="rev">Утгаас өнгө олох
-        <input id="rev" inputmode="text" placeholder="жишээ: 4.7k, 220, 1M5, 330k">
+      <label class="rev">Утгаар нь өнгө олох
+        <input id="rev" inputmode="text" placeholder="Жишээ: 4.7k, 220, 1M5, 330k">
       </label>
       <div id="revOut" class="revout"></div>
     </div>
@@ -112,21 +113,22 @@
 
 <section id="log" class="block">
   <h2>Бүртгэл</h2>
-  <p class="hint">Өдөр бүрийн таньсан эсэргүүцлийн тоо. Энэ хөтөч дээр хадгалагдана.</p>
+  <p class="hint">Өдөр тутам таньсан резисторын тоо. Мэдээлэл зөвхөн энэ хөтөч дээр хадгалагдана.</p>
   <div class="wrap"><table id="logTable"></table></div>
-  <div class="actions"><button class="pill ghost" id="csv">CSV татах</button><button class="pill ghost" id="clear">Цэвэрлэх</button></div>
+  <div class="actions"><button class="pill mint" id="xls">Excel татах</button><button class="pill ghost adminonly" id="csv">CSV татах</button><button class="pill ghost" id="clear">Бүртгэл арилгах</button></div>
 </section>
 
 <section id="tips" class="block">
-  <h2>Зөв таниулах зөвлөмж</h2>
+  <h2>Нарийвчлалтай таниулах зөвлөмж</h2>
   <div class="tips">
-    <article><b>Олон эсэргүүцэл</b><p>Цагаан цаас, жигд гэрэл, flash-гүй. Эсэргүүцлүүд хоорондоо хүрэхгүй. Биеийн урт зурагт 70 пикселээс их байх.</p></article>
-    <article><b>Камер</b><p>Утаснаас нь барь. Бүтэн биеийг харуул. Цагираг дээр гэрэл тусч гялалзахгүй байх.</p></article>
-    <article><b>Шалгах</b><p>Хариу бүрийг эхэндээ мультиметрээр тулгаарай. Бүдэг, хуучирсан цагираг буруу уншигдаж болно.</p></article>
+    <article><b>Олон резистор</b><p>Цагаан цаас, жигд гэрэл ашиглаж, flash асаахгүй байна. Резисторууд хоорондоо хүрэлцэхгүй байх ёстой. Резисторын биеийн урт зураг дээр 70 пикселээс их байх хэрэгтэй.</p></article>
+    <article><b>Камер</b><p>Утсаараа нээж ашиглахыг зөвлөнө. Резисторын бүтэн биеийг харуулна. Цагираг дээр гэрэл тусч гялалзахгүй байх ёстой.</p></article>
+    <article><b>Шалгах</b><p>Эхний удаад үр дүн бүрийг мультиметрээр баталгаажуулна уу. Бүдгэрсэн, хуучирсан цагираг буруу уншигдаж болзошгүй.</p></article>
   </div>
 </section>
 </main>
-<footer>Зураг таны төхөөрөмжөөс гарахгүй. Бүх тооцоолол хөтөч дээр хийгдэнэ.</footer>
+<footer>Таны зураг төхөөрөмжөөс гадагш гарахгүй. Бүх тооцоог вэб хөтөч дээр гүйцэтгэнэ.</footer>
+<script src="xlsx.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

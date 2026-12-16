@@ -332,7 +332,7 @@ def read_crop(crop, views=3):
     result = {"status": "unknown", "value": None, "colors": [], "note": "", "crop": crop,
               "confidence": 0.0, "tol": "", "bands": 0}
     if max(crop.shape[:2]) < MIN_BODY_PX:
-        result["note"] = "хэт жижиг: ойртуулж дарна уу"
+        result["note"] = "хэт жижиг тул ойртуулж зураг авна уу"
         return result
     out = neural.read(crop, views)
     if out is None:
@@ -345,9 +345,9 @@ def read_crop(crop, views=3):
     if confidence >= (MIN_CONFIDENCE if views > 1 else 0.5):   # камер: хатуу, зураг: зөөлөн
         result.update(status="ok", value=value, colors=colors, tol=neural.tolerance_text(colors))
     elif confidence >= 0.2:
-        result["note"] = f"эргэлзээтэй, магадгүй {format_ohm(value)} ({confidence:.0%})"
+        result["note"] = f"эргэлзээтэй: магадгүй {format_ohm(value)} ({confidence:.0%})"
     else:
-        result["note"] = "өнгө тодорхойгүй"
+        result["note"] = "өнгийг тодорхойлж чадсангүй"
     return result
 
 
@@ -379,7 +379,7 @@ def analyse(img):
                     r = cand if cand["status"] == "ok" else None
             if r is None:
                 r = _result(img, rect)
-                r["status"], r["note"] = "unknown", "хэлбэр тодорхойгүй (давхацсан/наалдсан байж магадгүй)"
+                r["status"], r["note"] = "unknown", "хэлбэрийг тодорхойлж чадсангүй (резисторууд давхацсан эсвэл наалдсан байж болзошгүй)"
         results.append(r)
     if not results:                  # дэвсгэр нэг өнгөгүй: камерын арга ашиглана
         rect, _ = locate(img)
