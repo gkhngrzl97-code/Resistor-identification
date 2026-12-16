@@ -56,8 +56,3 @@
 
 ## Админ горим
 Сайтын хаяган дээр `?admin` нэмбэл (жишээ: .../Resistor-identification/?admin) «Нэгтгэл CSV», «Бүгд CSV», «CSV татах» товчнууд харагдана. Энгийн хэрэглэгчид зөвхөн «Excel татах» товч харна. Анхаар: сайтад сервер байхгүй тул админ ч бусдын мэдээллийг харахгүй, зөвхөн өөрийн хөтчийн мэдээллийг татна.
-
-## Google Sheet-д бүртгэл цуглуулах
-1. Google Sheet үүсгэж, Өргөтгөл → Apps Script дотор `google_apps_script.gs`-ийн кодыг буулгана.
-2. Deploy → New deployment → Web app: Execute as = Me, Who has access = Anyone. Гарсан "Web app URL"-ыг хуулна.
-3. `config.js` дотор `window.SHEET_URL = "ЭНД ТАВИНА";` гэж бичээд GitHub-д солиулна.
