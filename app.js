@@ -176,7 +176,7 @@ $("dlSum").onclick = () => photo && download("resistor_summary.csv", csvBlob(pho
 $("dlAll").onclick = () => photo && download("resistor_all.csv", csvBlob(photoSheets()[1].rows));
 
 /* ---------- Камер ---------- */
-let stream = null, roi = null, votes = [], current = null, lastSeen = 0, bestItem = null;
+let stream = null, roi = null, votes = [], current = null, lastSeen = 0, bestItem = null, reported = null;
 $("camBtn").onclick = () => stream ? stopCamera() : startCamera();
 $("camSel").onchange = async () => { if (stream) { stopCamera(); await startCamera(); } };
 
@@ -218,7 +218,7 @@ async function startCamera() {
 function stopCamera() {
   if (!stream) return;
   stream.getTracks().forEach(t => t.stop());
-  stream = null; current = null; votes = [];
+  stream = null; current = null; votes = []; reported = null;
   $("video").srcObject = null; $("camEmpty").hidden = false;
   $("camBtn").firstChild.textContent = "Камер асаах"; $("keep").hidden = true; $("live").textContent = "";
   const o = $("ov"); o.getContext("2d").clearRect(0, 0, o.width, o.height);
@@ -234,6 +234,11 @@ function onFrame(it, fw, video, roi) {
   if (cand) { current = cand; lastSeen = performance.now(); if (it && it.ok && it.name === cand) bestItem = it; }
   else if (current && it && performance.now() - lastSeen < 1500) { /* хөдөлж байхад хоромхон алдагдвал өмнөх утгыг хадгална */ }
   else current = null;
+  if (current && current !== reported) {                 // камераар баталгаажсан резисторыг Sheet-д нэг удаа автоматаар бүртгэнэ
+    report("камер", [bestItem && bestItem.name === current ? bestItem : {ok: true, name: current, colors: []}]);
+    reported = current;
+  }
+  if (!current) reported = null;
   $("live").textContent = !it ? "Резисторын бүтэн биеийг голын тасархай хүрээний орчимд барина уу"
     : current ? `${current}  ${it.tol || ""}` : `? ${it.ok ? it.name : (it.note || "уншиж байна")} (${Math.round((it.conf || 0) * 100)}%) — ${blurry ? "бүдгэрсэн байна, хөдөлгөөнгүй барина уу" : "хөдөлгөөнгүй барьж, бүх цагирагийг харуулна уу"}`;
   $("keep").hidden = !current;
@@ -252,7 +257,7 @@ function onFrame(it, fw, video, roi) {
   it.box.forEach(([x, y], i) => i ? g.lineTo(x * k + ox, y * k + oy) : g.moveTo(x * k + ox, y * k + oy));
   g.closePath(); g.stroke();
 }
-$("keep").onclick = () => { if (!current) return; record({[current]: 1}); report("камер", [bestItem && bestItem.name === current ? bestItem : {ok: true, name: current, colors: []}]); };
+$("keep").onclick = () => { if (!current) return; record({[current]: 1}); };
 
 /* ---------- Бүртгэл ---------- */
 const loadLog = () => { try { return JSON.parse(localStorage.getItem("resistorLog")) || {}; } catch { return {}; } };
